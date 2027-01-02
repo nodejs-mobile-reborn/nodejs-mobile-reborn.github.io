@@ -1,0 +1,47 @@
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# Troubleshooting
+
+## The native module was not found
+
+Rebuild the app after installing the package. For iOS, run `pod install` or `npx react-native spm` first. The New Architecture has to be enabled. Expo Go does not work, use a development build.
+
+## The app was built without a Node.js project
+
+Run `npx nodejs-mobile-react-native-reborn init`, or check [`projectDir`](https://nodejs-mobile-reborn.github.io/react-native/configuration.md).
+
+## CocoaPods: a higher minimum deployment target is required
+
+Set the [minimum version of iOS](https://nodejs-mobile-reborn.github.io/react-native/installation.md#minimum-version-of-ios) to 16.5.
+
+## Node.js was not found while building with Xcode
+
+Xcode does not know the `PATH` of your terminal. Run this in the `ios` directory:
+
+```sh
+echo "export NODE_BINARY=$(command -v node)" > .xcode.env.local
+```
+
+## A native addon does not compile
+
+See [Packages with native code](https://nodejs-mobile-reborn.github.io/react-native/native-packages.md#if-a-package-does-not-compile).
+
+## On iOS, the server refuses connections after the phone was locked
+
+iOS has taken its port away. Call [`keepListening(server)`](https://nodejs-mobile-reborn.github.io/react-native/api-nodejs.md#keep-listening).
+
+## The app is slow after the start on iOS
+
+JavaScript is only interpreted there. [Slow code on iOS](https://nodejs-mobile-reborn.github.io/react-native/api-nodejs.md#slow-code) says what to avoid, and how to find it.
+
+## Where is the output of `console.log`?
+
+On Android in logcat: `adb logcat -s NODEJS-MOBILE`. On iOS in the console of Xcode.
+
+## The download of Node.js fails
+
+The first build needs a connection to Maven Central or GitHub, and to nodejs.org. In a network without one of them, put the files on a server of your own and name it in [`NODEJS_MOBILE_MIRROR`](https://nodejs-mobile-reborn.github.io/react-native/configuration.md).
+
+## Something else
+
+The [troubleshooting page of the library](https://nodejs-mobile-reborn.github.io/docs/troubleshooting.md) covers problems in the script. Or open an [issue on GitHub](https://github.com/unofficialmohit/nodejs-mobile-react-native-reborn/issues).

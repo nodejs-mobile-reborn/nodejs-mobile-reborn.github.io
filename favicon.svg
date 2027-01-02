@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="a" gradientUnits="userSpaceOnUse" x1="220" y1="60" x2="90" y2="240">
+      <stop stop-color="#8ccf66"/>
+      <stop offset="1" stop-color="#34853b"/>
+    </linearGradient>
+    <linearGradient id="b" gradientUnits="userSpaceOnUse" x1="36" y1="196" x2="166" y2="16">
+      <stop stop-color="#8ccf66"/>
+      <stop offset="1" stop-color="#34853b"/>
+    </linearGradient>
+    <linearGradient id="c" gradientUnits="userSpaceOnUse" x1="100" y1="60" x2="156" y2="196">
+      <stop stop-color="#4f9d45"/>
+      <stop offset="1" stop-color="#34853b"/>
+    </linearGradient>
+  </defs>
+  <g fill="none" stroke-width="32" stroke-linecap="round">
+    <path stroke="url(#a)" d="M198.5 57.9L201.5 59.6Q224 72.6 224 98.6L224 157.4Q224 183.4 201.5 196.4L150.5 225.8Q128 238.8 105.5 225.8L102.5 224.1"/>
+    <path stroke="url(#b)" d="M57.5 198.1L54.5 196.4Q32 183.4 32 157.4L32 98.6Q32 72.6 54.5 59.6L105.5 30.2Q128 17.2 150.5 30.2L153.5 31.9"/>
+  </g>
+  <path fill="url(#c)" d="M110 64H146Q160 64 160 78V178Q160 192 146 192H110Q96 192 96 178V78Q96 64 110 64Z"/>
+</svg>

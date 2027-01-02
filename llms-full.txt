@@ -1,0 +1,2980 @@
+---
+url: https://nodejs-mobile-reborn.github.io/docs/index.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# Introduction
+
+nodejs-mobile-reborn runs Node.js inside an Android or iOS app. Your script runs on its own thread in the app's process, and exchanges messages with your Kotlin, Java, Swift or React Native code.
+
+It is the real Node.js, compiled for phones, not an imitation of it. The current version contains Node.js 26.15.1, with npm packages, `fetch`, `http`, `crypto`, SQLite, worker threads and the rest.
+
+## What it is good for
+
+- **Use npm packages in an app.** Parsers, protocols, cryptography, file formats: what exists for Node.js does not have to be written again in Kotlin and Swift.
+- **Share code with your server.** The same module can check an order or sync data on the phone and in the cloud.
+- **Run a server on the phone.** An HTTP or WebSocket server for a web view, or for other devices in the local network.
+- **Work offline.** Store data in SQLite and run your logic without a connection.
+
+## What an app needs
+
+| | Android | iOS |
+| - | - | - |
+| Oldest system | 7.0 (API 24) | 16.5 |
+| Processors | arm64-v8a, armeabi-v7a, x86_64 | arm64 devices, arm64 simulator |
+| Comes from | Maven Central or GitHub | Swift Package Manager or CocoaPods |
+| Languages | Kotlin, Java | Swift |
+
+## Which package to use
+
+| Your app | Package | Start here |
+| - | - | - |
+| Kotlin or Java | `io.github.unofficialmohit:nodejs-mobile-reborn` | [Android](https://nodejs-mobile-reborn.github.io/docs/android.md) |
+| Swift | `nodejs-mobile-reborn` | [iOS](https://nodejs-mobile-reborn.github.io/docs/ios.md) |
+| React Native | `nodejs-mobile-react-native-reborn` | [React Native](https://nodejs-mobile-reborn.github.io/react-native/index.md) |
+
+The React Native package contains this same library. It has its own JavaScript API and adds the library to both platforms by itself, so a React Native app needs only that package.
+
+## How it works
+
+```
+┌─ your app ───────────────────────────────────────────┐
+│                                                      │
+│   main thread                    Node.js thread      │
+│   Kotlin · Swift                 main.js             │
+│                                                      │
+│   NodeRuntime.send("name") ───►  app.on("name")      │
+│   NodeRuntime.on("greeting") ◄── app.send("greeting")│
+│                                                      │
+└──────────────────────────────────────────────────────┘
+```
+
+1. Your app contains a folder named `nodejs-project` with your script and its packages.
+2. `NodeRuntime.start` starts Node.js with that script, on a thread of its own. The screen stays responsive whatever the script does.
+3. Both sides send text on named channels. A message to the script waits until the script listens for it.
+
+Node.js does not support Android as a library or iOS at all. This project takes the official source, changes a few files and compiles it for phones. [How it is built](https://nodejs-mobile-reborn.github.io/docs/internals/how-it-works.md) describes every step.
+
+## Next
+
+- [Quick start](https://nodejs-mobile-reborn.github.io/docs/quick-start.md): a script that answers your app, in a few minutes
+- [Examples](https://nodejs-mobile-reborn.github.io/docs/examples.md): a server, a database, and heavy work in a worker
+- [What works differently](https://nodejs-mobile-reborn.github.io/docs/differences.md) in an app than on a computer
+
+
+
+---
+url: https://nodejs-mobile-reborn.github.io/docs/quick-start.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# Quick start
+
+At the end of this page, your app sends a name to Node.js and shows the greeting that comes back.
+
+:::tip React Native
+For a React Native app, follow the [React Native installation](https://nodejs-mobile-reborn.github.io/react-native/installation.md) instead. It has fewer steps.
+:::
+
+## 1. Write the script
+
+Create a folder named `nodejs-project` with this file in it:
+
+```js title="nodejs-project/main.js"
+const app = require('nodejs-mobile-reborn');
+
+app.on('name', (name) => {
+  app.send('greeting', `Hello ${name}, this is Node.js ${process.version}`);
+});
+```
+
+`nodejs-mobile-reborn` is built into the library, so there is nothing to install for it. If you use npm packages, run `npm install` in this folder.
+
+## 2. Add the library
+
+**Android**
+
+```kotlin title="app/build.gradle.kts"
+android {
+    androidResources {
+        // By default Android leaves out files that start with "." and folders
+        // that start with "_", and some npm packages have those.
+        ignoreAssetsPattern = "!.git"
+    }
+}
+
+dependencies {
+    implementation("io.github.unofficialmohit:nodejs-mobile-reborn:1.1.0")
+}
+```
+
+**iOS: Swift Package Manager**
+
+In Xcode, choose **File > Add Package Dependencies** and enter this address:
+
+```
+https://github.com/unofficialmohit/nodejs-mobile-reborn
+```
+
+Set the rule to **Exact Version** and enter `1.1.0`.
+
+**iOS: CocoaPods**
+
+```ruby title="Podfile"
+platform :ios, '16.5'
+
+target 'YourApp' do
+  use_frameworks! # optional
+  pod 'nodejs-mobile-reborn',
+      :git => 'https://github.com/unofficialmohit/nodejs-mobile-reborn.git', :tag => '1.1.0'
+end
+```
+
+Run `pod install` and open the `.xcworkspace`.
+
+## 3. Add the script to the app
+
+**Android**
+
+Put the folder in the assets of the app:
+
+```
+app/src/main/assets/nodejs-project/main.js
+```
+
+**iOS: Swift Package Manager**
+
+Drag the folder into the app target in Xcode and add it as a **folder reference**. The folder is then blue, and keeps its structure in the app.
+
+**iOS: CocoaPods**
+
+Drag the folder into the app target in Xcode and add it as a **folder reference**. The folder is then blue, and keeps its structure in the app.
+
+## 4. Start it
+
+Add listeners first, then start Node.js. A message that nobody in the app listens for is dropped.
+
+**Android**
+
+```kotlin title="MainActivity.kt"
+import nodejs.mobile.reborn.NodeRuntime
+
+NodeRuntime.on("greeting") { message -> textView.text = message }
+NodeRuntime.start(context, "main.js")
+NodeRuntime.send("name", "Android")
+```
+
+**iOS: Swift Package Manager**
+
+```swift
+import NodejsMobileReborn
+
+NodeRuntime.on("greeting") { message in label.text = message }
+try NodeRuntime.start(script: "main.js")
+NodeRuntime.send("name", "iOS")
+```
+
+**iOS: CocoaPods**
+
+```swift
+import NodejsMobileReborn
+
+NodeRuntime.on("greeting") { message in label.text = message }
+try NodeRuntime.start(script: "main.js")
+NodeRuntime.send("name", "iOS")
+```
+
+Run the app. It shows `Hello Android, this is Node.js v26.15.1`, or `Hello iOS, …`.
+
+## Where the output goes
+
+`console.log` goes to Logcat under the tag `node` on Android, and to the Xcode console on iOS. If nothing happens, look there first, then in [Troubleshooting](https://nodejs-mobile-reborn.github.io/docs/troubleshooting.md).
+
+## Next
+
+- [Your Node.js project](https://nodejs-mobile-reborn.github.io/docs/project.md): packages, files and folders
+- [Android](https://nodejs-mobile-reborn.github.io/docs/android.md) and [iOS](https://nodejs-mobile-reborn.github.io/docs/ios.md) in detail
+- [Examples](https://nodejs-mobile-reborn.github.io/docs/examples.md)
+
+
+
+---
+url: https://nodejs-mobile-reborn.github.io/docs/project.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# Your Node.js project
+
+The Node.js side of your app is an ordinary Node.js project in a folder named `nodejs-project`.
+
+```
+nodejs-project/
+  main.js            the script that you start
+  package.json       only if you use packages
+  node_modules/      made by npm install, and part of the app
+  lib/…              your other files
+```
+
+On Android the folder belongs in `src/main/assets/`. On iOS it is a folder reference in the app target.
+
+## Packages
+
+Run `npm install` in the folder, as for any project:
+
+```sh
+cd nodejs-project
+npm install express
+```
+
+`node_modules` becomes part of the app, so leave out what only you need: `npm install --omit=dev`. To ship one small file instead of a whole `node_modules`, bundle the project with `esbuild`. The [TypeScript guide](https://nodejs-mobile-reborn.github.io/docs/guides/typescript.md) shows how, and it works for JavaScript too.
+
+Packages in plain JavaScript work as they are. Packages with native code have to be [compiled for the phone](https://nodejs-mobile-reborn.github.io/docs/guides/packages-with-native-code.md).
+
+## CommonJS, ES modules and TypeScript
+
+CommonJS and ES modules both work, by the usual rules of Node.js:
+
+```js title="main.js"
+const app = require('nodejs-mobile-reborn');
+```
+
+```js title="main.mjs, or main.js with "type": "module" in package.json"
+import * as app from 'nodejs-mobile-reborn';
+```
+
+TypeScript has to be compiled on your computer. Follow [these steps](https://nodejs-mobile-reborn.github.io/docs/guides/typescript.md).
+
+## Messages
+
+Messages are strings. Use JSON for anything else:
+
+```js
+app.on('search', (message) => {
+  const { text, limit } = JSON.parse(message);
+  app.send('results', JSON.stringify(find(text, limit)));
+});
+```
+
+Convert binary data to text, for example with Base64. For large files, write the file on one side and send only its path.
+
+## Files
+
+| You want to | Use | Why |
+| - | - | - |
+| Read a file of your project | `path.join(__dirname, 'data.json')` | The project is in another place on every phone |
+| Keep data | `process.cwd()`, or a relative path | The library sets it to a writable folder of the app |
+| Write something temporary | `os.tmpdir()` | The system may empty it |
+
+```js
+const fs = require('node:fs');
+const path = require('node:path');
+
+const defaults = JSON.parse(fs.readFileSync(path.join(__dirname, 'defaults.json'), 'utf8'));
+fs.writeFileSync('settings.json', JSON.stringify(defaults)); // in the working directory
+```
+
+:::warning Do not store data in the project folder
+It is read-only on iOS, and replaced by every app update on Android.
+:::
+
+## Change the script
+
+The script is part of the app, so build and run the app again after a change. The parts that do not need a phone can run on your computer with `node`, but `require('nodejs-mobile-reborn')` only works in the app.
+
+
+
+---
+url: https://nodejs-mobile-reborn.github.io/docs/android.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# Android
+
+## Requirements
+
+- Android 7.0 (API 24) or newer
+- A processor of the type `arm64-v8a`, `armeabi-v7a` or `x86_64`. That covers phones, tablets and the emulator. The old `x86` emulators are not supported.
+
+The library supports devices with 16 KB memory pages, which Google Play requires.
+
+## Install
+
+The library is on Maven Central. Add it in the `build.gradle` file of the app:
+
+**Kotlin**
+
+```kotlin title="app/build.gradle.kts"
+android {
+    defaultConfig {
+        minSdk = 24
+    }
+    androidResources {
+        // By default Android leaves out files that start with "." and folders
+        // that start with "_", and some npm packages have those.
+        ignoreAssetsPattern = "!.git"
+    }
+}
+
+dependencies {
+    implementation("io.github.unofficialmohit:nodejs-mobile-reborn:1.1.0")
+}
+```
+
+**Groovy**
+
+```groovy title="app/build.gradle"
+android {
+    defaultConfig {
+        minSdk 24
+    }
+    androidResources {
+        // By default Android leaves out files that start with "." and folders
+        // that start with "_", and some npm packages have those.
+        ignoreAssetsPattern '!.git'
+    }
+}
+
+dependencies {
+    implementation 'io.github.unofficialmohit:nodejs-mobile-reborn:1.1.0'
+}
+```
+
+Gradle finds it if `settings.gradle.kts` has `mavenCentral()` in its `repositories`, as every new project does. You can also [take it from GitHub](https://nodejs-mobile-reborn.github.io/docs/guides/android-without-maven-central.md).
+
+## Add your project
+
+Put the [`nodejs-project` folder](https://nodejs-mobile-reborn.github.io/docs/project.md) in `app/src/main/assets/`. The library copies it out of the app package at the first start after each install or update, because Node.js can only read ordinary files.
+
+## Start Node.js
+
+**Kotlin**
+
+```kotlin
+import nodejs.mobile.reborn.NodeRuntime
+
+class MyApplication : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        NodeRuntime.onExit { code -> Log.w("MyApp", "Node.js ended with code $code") }
+        NodeRuntime.start(this, "main.js", "--verbose") // process.argv[2] is --verbose
+    }
+}
+```
+
+**Java**
+
+```java
+import nodejs.mobile.reborn.NodeRuntime;
+
+public class MyApplication extends Application {
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        NodeRuntime.onExit(code -> Log.w("MyApp", "Node.js ended with code " + code));
+        NodeRuntime.start(this, "main.js", "--verbose"); // process.argv[2] is --verbose
+    }
+}
+```
+
+Node.js can start once per process. An activity is created again when the phone turns, so `Application.onCreate` is a good place.
+
+## Listen in an activity
+
+Listeners run on the main thread, so they can change views directly. Remove them when the activity is gone:
+
+```kotlin
+class MainActivity : AppCompatActivity() {
+    private val onGreeting = NodeRuntime.MessageListener { message -> textView.text = message }
+
+    override fun onStart() {
+        super.onStart()
+        NodeRuntime.on("greeting", onGreeting)
+        NodeRuntime.send("name", "Android")
+    }
+
+    override fun onStop() {
+        NodeRuntime.off("greeting", onGreeting)
+        super.onStop()
+    }
+}
+```
+
+## Output
+
+`console.log` and errors go to Logcat under the tag `node`:
+
+```sh
+adb logcat -s node
+```
+
+## Permissions
+
+The library adds `INTERNET` and `ACCESS_NETWORK_STATE`. Neither asks the user anything.
+
+## App size
+
+Node.js takes up 57 to 61 MB on a phone, depending on its processor. Publish an App Bundle, so that every user gets only the files for their own phone.
+
+## In the background
+
+Android may freeze an app in the background or end its process, and Node.js with it. To keep running there, use a foreground service.
+
+## See also
+
+- [Android API](https://nodejs-mobile-reborn.github.io/docs/api/android.md)
+- [Debug and measure](https://nodejs-mobile-reborn.github.io/docs/guides/debug-and-measure.md)
+- [Packages with native code](https://nodejs-mobile-reborn.github.io/docs/guides/packages-with-native-code.md)
+
+
+
+---
+url: https://nodejs-mobile-reborn.github.io/docs/ios.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# iOS
+
+## Requirements
+
+- iOS 16.5 or newer
+- A device, or the simulator on a Mac with Apple silicon. There is no build for simulators on Intel processors.
+
+## Install
+
+Use the Swift Package Manager **or** CocoaPods. You get the same framework and write the same code. Do not use both in one app, or it contains Node.js twice.
+
+**Swift Package Manager**
+
+In Xcode, choose **File > Add Package Dependencies** and enter this address:
+
+```
+https://github.com/unofficialmohit/nodejs-mobile-reborn
+```
+
+Set the rule to **Exact Version** and enter `1.1.0`.
+
+If your app is a package itself, name it in `Package.swift`:
+
+```swift title="Package.swift"
+.package(url: "https://github.com/unofficialmohit/nodejs-mobile-reborn", exact: "1.1.0")
+```
+
+**CocoaPods**
+
+```ruby title="Podfile"
+platform :ios, '16.5'
+
+target 'YourApp' do
+  use_frameworks! # optional: it also works without, and with linkage: :static
+  pod 'nodejs-mobile-reborn',
+      :git => 'https://github.com/unofficialmohit/nodejs-mobile-reborn.git', :tag => '1.1.0'
+end
+```
+
+Run `pod install` and open the `.xcworkspace`. The address is needed because the directory of CocoaPods takes no new libraries since December 2026. To update, change the tag and run `pod update nodejs-mobile-reborn`.
+
+## Add your project
+
+Add the [`nodejs-project` folder](https://nodejs-mobile-reborn.github.io/docs/project.md) to the app target as a **folder reference**, which is a blue folder in Xcode. Only then is it copied with its structure. In the built app the script has to be at `nodejs-project/main.js`.
+
+## Start Node.js
+
+```swift
+import NodejsMobileReborn
+import SwiftUI
+
+@main
+struct MyApp: App {
+    init() {
+        NodeRuntime.onExit { code in print("Node.js ended with code \(code)") }
+        do {
+            try NodeRuntime.start(script: "main.js", arguments: ["--verbose"])
+        } catch {
+            print("Could not start Node.js: \(error)")
+        }
+    }
+
+    var body: some Scene {
+        WindowGroup { ContentView() }
+    }
+}
+```
+
+Node.js can start once per process, so the start of the app is a good place.
+
+## Listen in a view
+
+Listeners run on the main actor, so they can change the state of a view directly:
+
+```swift
+struct ContentView: View {
+    @State private var greeting = ""
+    @State private var subscription: NodeRuntime.Subscription?
+
+    var body: some View {
+        Text(greeting)
+            .onAppear {
+                subscription = NodeRuntime.on("greeting") { message in greeting = message }
+                NodeRuntime.send("name", "iOS")
+            }
+            .onDisappear { subscription?.cancel() }
+    }
+}
+```
+
+Listening goes on until you call `cancel()`. Letting go of the subscription does not end it.
+
+## Output
+
+`console.log` and errors go to the Xcode console.
+
+## App Store
+
+- **Privacy manifest:** the library brings its own, for file dates, timers and free disk space. It declares no tracking and no data collection. What your script collects belongs in your app's manifest.
+- **Native code** of npm packages has to be [a signed framework in the app](https://nodejs-mobile-reborn.github.io/docs/guides/packages-with-native-code.md), not a file in `nodejs-project`.
+- **Local network:** to reach other devices, say why in `NSLocalNetworkUsageDescription`. See [Certificates and local networks](https://nodejs-mobile-reborn.github.io/docs/guides/certificates-and-local-networks.md).
+
+## Speed
+
+iOS does not allow a JIT compiler, so heavy computation is much slower than on a computer or on Android. Scripts that mostly wait for the network or for files hardly notice it. A [CPU profile](https://nodejs-mobile-reborn.github.io/docs/guides/debug-and-measure.md) shows what takes long. [WebAssembly](https://nodejs-mobile-reborn.github.io/docs/guides/webassembly-on-ios.md) works through a replacement, with limits.
+
+## In the background
+
+When the phone is locked while the app is in the background, iOS takes the ports of the app away. A server has to [listen again](https://nodejs-mobile-reborn.github.io/docs/guides/keep-a-server-working-after-the-app-was-in-the-background.md) afterwards.
+
+## Simulators on Intel processors
+
+If Xcode builds your app for those too, it reports `Undefined symbols for architecture x86_64`. Then add `x86_64` for the simulator under **Build Settings > Excluded Architectures**. With CocoaPods this is already set.
+
+## See also
+
+- [iOS API](https://nodejs-mobile-reborn.github.io/docs/api/ios.md)
+- [Debug and measure](https://nodejs-mobile-reborn.github.io/docs/guides/debug-and-measure.md)
+
+
+
+---
+url: https://nodejs-mobile-reborn.github.io/docs/examples.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# Examples
+
+Each script goes into `nodejs-project`. The app side uses the functions from the [quick start](https://nodejs-mobile-reborn.github.io/docs/quick-start.md). In React Native, use [its own channel](https://nodejs-mobile-reborn.github.io/react-native/library-guides.md) instead of `nodejs-mobile-reborn`.
+
+## A server on the phone
+
+A server for a web view or for your own code. It tells the app its address when it is ready:
+
+```js title="nodejs-project/server.js"
+const http = require('node:http');
+const app = require('nodejs-mobile-reborn');
+
+const server = http.createServer((request, response) => {
+  response.setHeader('content-type', 'application/json');
+  response.end(JSON.stringify({ path: request.url, node: process.version }));
+});
+
+// Port 0 takes any free port. 127.0.0.1 keeps other devices out.
+server.listen(0, '127.0.0.1', () => {
+  app.send('server-ready', `http://127.0.0.1:${server.address().port}`);
+});
+```
+
+**Android**
+
+```kotlin
+NodeRuntime.on("server-ready") { address -> webView.loadUrl(address) }
+NodeRuntime.start(context, "server.js")
+```
+
+**iOS**
+
+```swift
+NodeRuntime.on("server-ready") { address in
+    webView.load(URLRequest(url: URL(string: address)!))
+}
+try NodeRuntime.start(script: "server.js")
+```
+
+- Android blocks unencrypted HTTP by default, also to the phone itself. Allow it for `127.0.0.1` in the [network security configuration](https://developer.android.com/privacy-and-security/security-config#CleartextTrafficPermitted) of the app.
+- On iOS, the server has to [listen again](https://nodejs-mobile-reborn.github.io/docs/guides/keep-a-server-working-after-the-app-was-in-the-background.md) after the app was in the background.
+- Other apps on the phone can reach `127.0.0.1` too. If the data is private, have the server ask for a secret that your app sends along.
+
+## A database
+
+SQLite is part of Node.js, so this needs no package:
+
+```js title="nodejs-project/notes.js"
+const { DatabaseSync } = require('node:sqlite');
+const app = require('nodejs-mobile-reborn');
+
+// A relative path is in the working directory, where the file is kept.
+const database = new DatabaseSync('notes.db');
+database.exec('CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, text TEXT NOT NULL)');
+
+const insert = database.prepare('INSERT INTO notes (text) VALUES (?)');
+const newest = database.prepare('SELECT id, text FROM notes ORDER BY id DESC LIMIT 50');
+
+const sendNotes = () => app.send('notes', JSON.stringify(newest.all()));
+
+app.on('add-note', (text) => {
+  insert.run(text);
+  sendNotes();
+});
+app.on('get-notes', sendNotes);
+```
+
+**Android**
+
+```kotlin
+NodeRuntime.on("notes") { json -> showNotes(JSONArray(json)) }
+NodeRuntime.start(context, "notes.js")
+NodeRuntime.send("add-note", "Buy milk")
+```
+
+**iOS**
+
+```swift
+struct Note: Decodable { let id: Int; let text: String }
+
+NodeRuntime.on("notes") { json in
+    notes = (try? JSONDecoder().decode([Note].self, from: Data(json.utf8))) ?? []
+}
+try NodeRuntime.start(script: "notes.js")
+NodeRuntime.send("add-note", "Buy milk")
+```
+
+## Heavy work in a worker
+
+Node.js has its own thread, so the screen stays responsive. But while the script computes, it cannot answer messages. A worker solves that:
+
+```js title="nodejs-project/hash.js"
+const path = require('node:path');
+const { Worker } = require('node:worker_threads');
+const app = require('nodejs-mobile-reborn');
+
+app.on('hash-file', (file) => {
+  const worker = new Worker(path.join(__dirname, 'hash-worker.js'), { workerData: file });
+  worker.on('message', (hash) => app.send('hash', JSON.stringify({ file, hash })));
+  worker.on('error', (error) => app.send('hash', JSON.stringify({ file, error: error.message })));
+});
+```
+
+```js title="nodejs-project/hash-worker.js"
+const { createHash } = require('node:crypto');
+const { readFileSync } = require('node:fs');
+const { parentPort, workerData } = require('node:worker_threads');
+
+parentPort.postMessage(createHash('sha256').update(readFileSync(workerData)).digest('hex'));
+```
+
+Workers cannot use `nodejs-mobile-reborn`. They send their result to the main script, which sends it to the app.
+
+## Questions with answers
+
+Messages go one way. To match an answer to its question, give each question a number:
+
+```js title="nodejs-project/requests.js"
+const app = require('nodejs-mobile-reborn');
+
+const actions = {
+  add: ({ a, b }) => a + b,
+  download: async ({ url }) => (await fetch(url)).status,
+};
+
+app.on('request', async (message) => {
+  const { id, action, input } = JSON.parse(message);
+  try {
+    const result = await actions[action](input);
+    app.send('response', JSON.stringify({ id, result }));
+  } catch (error) {
+    app.send('response', JSON.stringify({ id, error: error.message }));
+  }
+});
+```
+
+**Android**
+
+```kotlin
+object Node {
+    private val waiting = mutableMapOf<Int, (JSONObject) -> Unit>()
+    private var lastId = 0
+
+    fun listen() = NodeRuntime.on("response") { message ->
+        val response = JSONObject(message)
+        waiting.remove(response.getInt("id"))?.invoke(response)
+    }
+
+    // Call this on the main thread, where the listener runs too.
+    fun request(action: String, input: JSONObject, onResponse: (JSONObject) -> Unit) {
+        val id = ++lastId
+        waiting[id] = onResponse
+        val message = JSONObject().put("id", id).put("action", action).put("input", input)
+        NodeRuntime.send("request", message.toString())
+    }
+}
+
+Node.listen()
+Node.request("add", JSONObject().put("a", 2).put("b", 3)) { response ->
+    textView.text = response.getInt("result").toString()
+}
+```
+
+**iOS**
+
+```swift
+@MainActor
+enum Node {
+    private static var waiting: [Int: CheckedContinuation<[String: Any], Never>] = [:]
+    private static var lastId = 0
+
+    static func listen() {
+        NodeRuntime.on("response") { message in
+            guard let response = try? JSONSerialization.jsonObject(with: Data(message.utf8)) as? [String: Any],
+                  let id = response["id"] as? Int else { return }
+            waiting.removeValue(forKey: id)?.resume(returning: response)
+        }
+    }
+
+    static func request(_ action: String, _ input: [String: Any]) async throws -> [String: Any] {
+        lastId += 1
+        let id = lastId
+        let data = try JSONSerialization.data(withJSONObject: ["id": id, "action": action, "input": input])
+        return await withCheckedContinuation { continuation in
+            waiting[id] = continuation
+            NodeRuntime.send("request", String(decoding: data, as: UTF8.self))
+        }
+    }
+}
+
+Node.listen()
+let response = try await Node.request("add", ["a": 2, "b": 3])
+```
+
+## Close everything before Node.js stops
+
+`NodeRuntime.stop()` ends the script at once. To finish something first, send a message of your own and let the script exit:
+
+```js title="nodejs-project/shutdown.js"
+const app = require('nodejs-mobile-reborn');
+const server = require('node:http').createServer().listen(0, '127.0.0.1');
+
+app.on('quit', () => {
+  server.close(() => process.exit(0));
+  server.closeAllConnections();
+});
+```
+
+The app then finds out through `onExit`. [Stop Node.js](https://nodejs-mobile-reborn.github.io/docs/guides/stop-nodejs.md) has the details.
+
+
+
+---
+url: https://nodejs-mobile-reborn.github.io/docs/guides/stop-nodejs.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# Stop Node.js
+
+`NodeRuntime.stop()` ends Node.js as if the script had called `process.exit()`. Messages sent before it are delivered first, and `process.on('exit')` runs. `onExit` then gives the exit code. Work that takes time to finish, such as closing a database, needs a message of your own that the script answers with `process.exit()`.
+
+Node.js cannot start a second time in the same process. If you only want to pause, send a message and have the script stop its timers and servers.
+
+A script that never returns to the event loop, such as `while (true) {}`, cannot be stopped this way. Run code like that in a `Worker`, which has `terminate()`.
+
+
+
+---
+url: https://nodejs-mobile-reborn.github.io/docs/guides/keep-a-server-working-after-the-app-was-in-the-background.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# Keep a server working after the app was in the background
+
+When an iPhone is locked while the app is in the background, iOS takes the listening ports of the app away. Node.js is not told: when the app comes back, the server looks fine to the script, but every connection is refused. Open it again:
+
+```js
+const app = require('nodejs-mobile-reborn');
+const server = require('node:http').createServer(handler);
+server.listen(3000, '127.0.0.1');
+
+app.on('foreground', () => {
+  server.close(() => server.listen(3000, '127.0.0.1'));
+  server.closeAllConnections();
+});
+```
+
+```swift
+NotificationCenter.default.addObserver(
+    forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main
+) { _ in NodeRuntime.send("foreground", "") }
+```
+
+To test it, open your app, go to the home screen, and lock the phone for at least a minute. Then return to the app and send a request. Without locking the phone, the port stays open, even after some minutes in another app.
+
+Android may freeze an app in the background or end its process. To keep running there, use a foreground service.
+
+
+
+---
+url: https://nodejs-mobile-reborn.github.io/docs/guides/typescript.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# TypeScript
+
+Turn TypeScript into JavaScript on your computer, and put only the result in the app: one file with your code and every package it uses. The phone needs no compiler and no `node_modules`.
+
+Packages written in TypeScript need nothing special. Nearly all are published as JavaScript. If one contains only `.ts` files, such as a library of your own, these steps are the way to use it, because Node.js refuses `.ts` files in `node_modules`.
+
+The example is a server with Express.
+
+**Step 1: Make a folder for the TypeScript.** It stays outside `nodejs-project`, so that it does not end up in the app.
+
+```
+my-server/            your TypeScript
+  package.json
+  tsconfig.json
+  src/main.ts
+nodejs-project/       goes into the app
+  main.js             made in step 5
+```
+
+**Step 2: Install the packages and the tools.** For a library of your own, add `npm install ../my-library`.
+
+```sh
+mkdir -p my-server/src nodejs-project && cd my-server
+npm init -y
+npm install express
+npm install --save-dev typescript esbuild @types/node @types/express
+```
+
+**Step 3: Describe the project to TypeScript.** This is `tsconfig.json`:
+
+```json
+{
+  "compilerOptions": {
+    "target": "esnext",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "types": ["node"],
+    "strict": true,
+    "skipLibCheck": true
+  },
+  "include": ["src"]
+}
+```
+
+And this is `src/nodejs-mobile-reborn.d.ts`, for the module that is built into this library:
+
+```ts
+declare module 'nodejs-mobile-reborn' {
+  export function on(channel: string, listener: (message: string) => void): void;
+  export function off(channel: string, listener: (message: string) => void): void;
+  export function send(channel: string, message: string): void;
+}
+```
+
+**Step 4: Write the script,** `src/main.ts`:
+
+```ts
+import express from 'express';
+import * as app from 'nodejs-mobile-reborn';
+
+const server = express();
+server.get('/', (request, response) => {
+  response.json({ text: 'Hello from the phone' });
+});
+server.listen(3000, '127.0.0.1', () => app.send('ready', 'http://127.0.0.1:3000'));
+```
+
+**Step 5: Build it.** The first command is needed only once:
+
+```sh
+npm pkg set scripts.build="tsc --noEmit && esbuild src/main.ts --bundle --platform=node --target=node26 --external:nodejs-mobile-reborn --outfile=../nodejs-project/main.js"
+npm run build
+```
+
+`tsc` finds mistakes in the types and stops the build. `esbuild` makes the file and does not check anything.
+
+**Step 6: Start `main.js`** from your app, as [the quick start](https://nodejs-mobile-reborn.github.io/docs/quick-start.md) shows. Run `npm run build` again after each change, before you build the app. On a computer, `main.js` does not start, because `nodejs-mobile-reborn` exists only in the app.
+
+Some projects need more:
+
+- **Files that the script reads,** such as `public` or `views`, are not in `main.js`. Copy them to `nodejs-project` and open them with `path.join(__dirname, 'public')`.
+- **Packages with native code** cannot be in `main.js` either. Add `--external:<package>` for each one, install it in `nodejs-project`, and read [the next section](https://nodejs-mobile-reborn.github.io/docs/guides/packages-with-native-code.md).
+- **Decorators that need the types,** as in NestJS and TypeORM. `esbuild` leaves the types out, so let `tsc` compile first. Add `"experimentalDecorators": true`, `"emitDecoratorMetadata": true`, `"rootDir": "src"` and `"outDir": "build"` to `tsconfig.json`. In the build command, replace `tsc --noEmit` with `tsc` and `src/main.ts` with `build/main.js`.
+- **Errors that name the line in the TypeScript.** Add `--sourcemap` to `esbuild`, and set `NODE_OPTIONS` to `--enable-source-maps` before `start`.
+
+## `.ts` files do not run on the phone
+
+Node.js on a computer can run a `.ts` file as it is, by ignoring the types. Since version 1.1.0 of this library, it cannot do so on a phone. The part that does it, Amaro, took 3 MB in every app, and the build above makes it unnecessary. You see one of these errors:
+
+- `ERR_UNKNOWN_FILE_EXTENSION` from `import`
+- `SyntaxError` from `require`, or if the `.ts` file is the script that you start
+- `ERR_NO_TYPESCRIPT` from `module.stripTypeScriptTypes()`
+
+`process.features.typescript` is `false`. Versions up to 1.0.1 run `.ts` files.
+
+
+
+---
+url: https://nodejs-mobile-reborn.github.io/docs/guides/packages-with-native-code.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# Packages with native code
+
+A `.node` file made on a computer does not load on a phone. The package has to be compiled for each platform, and it has to use Node-API, which most native packages do. The headers are in the npm package `node-api-headers`.
+
+The library exports Node-API, libuv, and the public functions of V8 and Node.js. What else is inside, such as OpenSSL, SQLite and zlib, cannot be used from outside since version 1.1.0. A package that needs one of them has to bring its own.
+
+**Android.** Take `libnode.so` from the `jni` folder of the AAR, which is a zip file, and link to it. Without `-lnode` the package compiles but fails to load.
+
+```sh
+$NDK/toolchains/llvm/prebuilt/*/bin/aarch64-linux-android24-clang++ -shared -fPIC \
+  -I node_modules/node-api-headers/include addon.cc \
+  -L aar/jni/arm64-v8a -lnode -static-libstdc++ -Wl,-z,max-page-size=16384 -o addon.node
+```
+
+Put the result where the package looks for it. A 32-bit phone needs its own file, made with `armv7a-linux-androideabi24-clang++`.
+
+**iOS.** Native code has to be a signed framework in the app, not a file in `nodejs-project`:
+
+```sh
+xcrun -sdk iphoneos clang++ -target arm64-apple-ios16.5 -dynamiclib -undefined dynamic_lookup \
+  -install_name @rpath/Addon.framework/Addon \
+  -I node_modules/node-api-headers/include addon.cc -o Addon.framework/Addon
+```
+
+Give the framework an `Info.plist`, add it to the app with **Embed & Sign**, and load it by path:
+
+```js
+const addon = { exports: {} };
+process.dlopen(addon, path.join(__dirname, '../Frameworks/Addon.framework/Addon'));
+```
+
+If there is a version of the package in plain JavaScript or WebAssembly, that is less work. SQLite is part of Node.js: `require('node:sqlite')`.
+
+
+
+---
+url: https://nodejs-mobile-reborn.github.io/docs/guides/android-without-maven-central.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# Android without Maven Central
+
+Each release on GitHub has the same AAR as a file. To let Gradle take it from there, add this to the `repositories` in `settings.gradle.kts`:
+
+```kotlin
+ivy {
+    url = uri("https://github.com/unofficialmohit/nodejs-mobile-reborn/releases/download")
+    patternLayout { artifact("[revision]/[module]-[revision].[ext]") }
+    metadataSources { artifact() }
+    content { includeModule("nodejs.mobile.reborn", "nodejs-mobile-reborn") }
+}
+```
+
+The library has another name there. In the app's `build.gradle.kts`:
+
+```kotlin
+implementation("nodejs.mobile.reborn:nodejs-mobile-reborn:1.1.0@aar")
+```
+
+Both names stand for the same library, so use only one of them in an app.
+
+
+
+---
+url: https://nodejs-mobile-reborn.github.io/docs/guides/debug-and-measure.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# Debug and measure
+
+Set `NODE_OPTIONS` before `start`: `Os.setenv("NODE_OPTIONS", "--inspect", true)` on Android, `setenv("NODE_OPTIONS", "--inspect", 1)` on iOS. Then open `chrome://inspect` in Chrome on the computer.
+
+- Android: run `adb forward tcp:9229 tcp:9229` first.
+- iOS simulator: nothing more to do.
+- iPhone: use `--inspect=0.0.0.0:9229`, and add the phone's address under **Configure** in Chrome. Anyone in the same network can then control your script, so never ship this.
+
+**Find slow code.** iOS does not allow apps to create machine code, so calculations in JavaScript take much longer there. One hash of `bcryptjs` with cost 10 takes 1.2 seconds on an iPhone 15. Do not calculate like that while the script loads, because until then Node.js receives no messages and answers no requests. What Node.js has built in is not written in JavaScript and much faster, such as `crypto.scrypt()` for passwords.
+
+A CPU profile shows what takes long. Put this at the top of the script:
+
+```js
+const fs = require('node:fs');
+const { Session } = require('node:inspector');
+
+const session = new Session();
+session.connect();
+session.post('Profiler.enable');
+session.post('Profiler.start');
+
+setTimeout(() => {
+  session.post('Profiler.stop', (error, { profile }) => {
+    fs.writeFileSync('start.cpuprofile', JSON.stringify(profile));
+  });
+}, 10_000);
+```
+
+Ten seconds after the start, the file is in the working directory. Copy it to the computer, and open it in Visual Studio Code or in the **Performance** panel of Chrome:
+
+```sh
+# iOS, with the name of your iPhone
+xcrun devicectl device copy from --device 'My iPhone' --domain-type appDataContainer \
+  --domain-identifier com.example.app --destination start.cpuprofile \
+  --source 'Library/Application Support/start.cpuprofile'
+
+# Android, with a debug build
+adb exec-out run-as com.example.app cat files/start.cpuprofile > start.cpuprofile
+```
+
+In an ES module, `import` runs before all other lines. To see your imports in the profile, load them with `await import()` below these lines instead.
+
+If Node.js stops by itself, the option `--cpu-prof` is enough. It writes the profile to the working directory at the end.
+
+**Crash reports.** To see function names when an app crashes inside Node.js, take the symbols from the release on GitHub:
+
+- Android: upload `android-symbols-<version>.zip` to Play Console. If your app has symbols of its own, put both in one zip file.
+- iOS: unpack `ios-symbols-<version>.zip`, which exists since version 1.1.0. Put the `.dSYM` folder in `dSYMs` of the archive of your app, before you upload it. In Xcode's Organizer, **Show in Finder** and then **Show Package Contents** open the archive.
+
+
+
+---
+url: https://nodejs-mobile-reborn.github.io/docs/guides/dns.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# DNS
+
+`fetch`, `http` and `dns.lookup()` ask the system and always work. `dns.resolve()` and similar functions, which `mongodb+srv://` addresses also need, ask the phone's DNS servers directly. Node.js reads that list once. After a change of network, make a new one with `new dns.Resolver()`.
+
+
+
+---
+url: https://nodejs-mobile-reborn.github.io/docs/guides/languages.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# Languages
+
+`Intl` formats dates, numbers and lists in Arabic, Bengali, Chinese, English, French, German, Hindi, Indonesian, Italian, Japanese, Korean, Portuguese, Russian, Spanish, Turkish and Urdu, with all their regions, such as `en-IN`, `es-MX` and `zh-TW`. Any other language gives English. Time zones are complete, and `Intl.Segmenter` splits text of any language. `Intl.DisplayNames` has the names of countries, languages, scripts and currencies in the languages above, since version 1.1.0:
+
+```js
+new Intl.DisplayNames('en', { type: 'region' }).of('IN'); // India
+new Intl.DisplayNames('hi', { type: 'region' }).of('IN'); // भारत
+new Intl.DisplayNames('de', { type: 'language' }).of('pt-BR'); // Brasilianisches Portugiesisch
+```
+
+Without a language, `Intl` and `toLocaleString()` use US English, because Node.js does not know which language the phone is set to. Send it to your script and name it there:
+
+```kotlin
+NodeRuntime.send("language", Locale.getDefault().toLanguageTag()) // Android
+```
+
+```swift
+NodeRuntime.send("language", Locale.preferredLanguages[0]) // iOS
+```
+
+```js
+app.on('language', (language) => {
+  console.log(new Date().toLocaleDateString(language, { dateStyle: 'full' }));
+});
+```
+
+All other languages would add 25 MB to every app. If yours needs them, find the release for the version in `process.versions.icu` on the [ICU page](https://github.com/unicode-org/icu/releases), and take the `.dat` file out of `icu4c-<version>-data-bin-l.zip`. Put it in a folder on the phone, and name that folder in the environment variable `NODE_ICU_DATA` before `start`. The file has to match the version exactly: with a different one Node.js does not start, so replace it when you update this library.
+
+Unicode itself, such as `\p{Letter}` in a regular expression, works for every language.
+
+`TextDecoder` does not know the older Asian encodings, such as `shift_jis` and `gbk`. The npm package `iconv-lite` does.
+
+On Android, `process.env.TZ` has no effect: local time always follows the time zone of the phone.
+
+
+
+---
+url: https://nodejs-mobile-reborn.github.io/docs/guides/certificates-and-local-networks.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# Certificates and local networks
+
+- **A certificate of your own**, or one that a company installed on the phone, is not trusted by itself. Name its file in `NODE_EXTRA_CA_CERTS` before `start`.
+- **iOS asks the user** before an app may reach other devices in the local network. Say why in `NSLocalNetworkUsageDescription` in the app's `Info.plist`. Multicast, which mDNS packages use, also needs an entitlement from Apple.
+
+
+
+---
+url: https://nodejs-mobile-reborn.github.io/docs/guides/webassembly-on-ios.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# WebAssembly on iOS
+
+Apple does not allow a JIT compiler, and WebAssembly needs one, so a replacement written in JavaScript runs it. Loading, importing `.wasm` files and calling functions all work, but slowly. These do not: SIMD, threads, exceptions, promise integration, `node:wasi`, WebAssembly inside a `vm` context, and sending a compiled `WebAssembly.Module` to a worker. For the last one, send the bytes and compile them there. Android has the real thing.
+
+
+
+---
+url: https://nodejs-mobile-reborn.github.io/docs/differences.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# What works differently
+
+Nearly everything works as on a computer. This page lists what does not.
+
+| | Android | iOS |
+| - | - | - |
+| JavaScript | With the JIT compiler | Without it, so heavy computation is much slower |
+| WebAssembly | Yes | Through a [replacement in JavaScript](https://nodejs-mobile-reborn.github.io/docs/guides/webassembly-on-ios.md), slow and with limits |
+| Worker threads | Yes | Yes |
+| SQLite, `node:sqlite` | Yes | Yes |
+| Running `.ts` files | No, [compile them first](https://nodejs-mobile-reborn.github.io/docs/guides/typescript.md) | No, compile them first |
+| Packages with native code | [Compiled for Android](https://nodejs-mobile-reborn.github.io/docs/guides/packages-with-native-code.md) | Compiled for iOS, as a framework in the app |
+| `child_process.fork`, `cluster` | No | No |
+| `child_process.exec`, `spawn` | Only programs of the system | No |
+| Local time | The time zone of the phone, `TZ` has no effect | The time zone of the phone |
+
+## The life of Node.js
+
+- **Node.js can start once per process.** `NodeRuntime.stop()`, `process.exit()` and uncaught errors stop it and leave the app running. To run a script again, the app has to restart.
+- **The system decides about the background.** It pauses or ends your app, and Node.js with it. On iOS, a server has to [listen again](https://nodejs-mobile-reborn.github.io/docs/guides/keep-a-server-working-after-the-app-was-in-the-background.md) afterwards.
+- **Messages need a listener.** A message to the app that nobody listens for is dropped. A message to the script waits.
+
+## Files
+
+- The script starts in a folder where it can write, `process.cwd()`. Keep your data there.
+- The folder with the script is read-only on iOS and is replaced by app updates on Android. Read its files through `__dirname`.
+
+## No other programs
+
+There is no `node` program on the phone, so `child_process.fork` and `cluster` have nothing to start. Use `worker_threads`, which run in the same process. iOS does not let an app start any program.
+
+## Languages and text
+
+- `Intl` knows [16 languages](https://nodejs-mobile-reborn.github.io/docs/guides/languages.md) with all their regions. Others give English until you add their data.
+- Node.js does not know which language the phone is set to. Send it to the script.
+- `TextDecoder` does not know the older Asian encodings, such as `shift_jis`. The npm package `iconv-lite` does.
+
+## Network
+
+- `dns.resolve()` reads the DNS servers of the phone [only once](https://nodejs-mobile-reborn.github.io/docs/guides/dns.md). `fetch`, `http` and `dns.lookup()` are not affected.
+- Certificates that a user or a company installed on the phone [have to be named](https://nodejs-mobile-reborn.github.io/docs/guides/certificates-and-local-networks.md).
+
+## App size
+
+Node.js takes up 57 to 62 MB on the device. The download from the store grows by about 23 MB, because it is compressed.
+
+
+
+---
+url: https://nodejs-mobile-reborn.github.io/docs/troubleshooting.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# Troubleshooting
+
+Look at the output of Node.js first. It names most mistakes:
+
+- Android: `adb logcat -s node NodeRuntime`
+- iOS: the console in Xcode
+
+And listen for the end of Node.js, so that you notice when it stops:
+
+```kotlin
+NodeRuntime.onExit { code -> Log.w("MyApp", "Node.js ended with code $code") }
+```
+
+## Node.js does not start
+
+**`The app has no assets/nodejs-project`** in Logcat, and the exit code `-1`. The folder is not in the app. It has to be at `app/src/main/assets/nodejs-project`.
+
+**`scriptNotFound` on iOS.** The folder is not in the app, or it was added as a group, which loses its structure. Remove it in Xcode and add it again as a folder reference. Its icon is blue then.
+
+**`Cannot find module`.** Either `npm install` was not run in `nodejs-project`, or Android left the files out. Check `ignoreAssetsPattern` in [the Gradle file](https://nodejs-mobile-reborn.github.io/docs/android.md#install): without it, folders that start with `_` are missing.
+
+**`Node.js can only start once per process`** or `alreadyStarted`. Start it in `Application.onCreate` or when the app starts, not in an activity or a view.
+
+## Messages do not arrive
+
+- Add the listeners in the app **before** `start`. Messages that nobody listens for are dropped.
+- Both sides have to use exactly the same channel name.
+- Messages are strings. `app.send('data', { a: 1 })` throws a `TypeError`. Use `JSON.stringify`.
+- If `NodeRuntime.send` returns `false`, Node.js has stopped. The output says why.
+
+## Node.js stops by itself
+
+A script ends when it has nothing left to do, as on a computer. A listener, a server or a timer keeps it running. If the exit code is not `0`, there was an error, and the output names it.
+
+## A package does not load
+
+**`.node` file, `dlopen failed`, `invalid ELF header`, `mach-o file`.** The package has native code that was compiled for your computer. It has to be [compiled for the phone](https://nodejs-mobile-reborn.github.io/docs/guides/packages-with-native-code.md).
+
+**`ERR_UNKNOWN_FILE_EXTENSION` for a `.ts` file, or a `SyntaxError` at a type.** Node.js on the phone does not run TypeScript. [Compile it first](https://nodejs-mobile-reborn.github.io/docs/guides/typescript.md).
+
+**`cannot locate symbol` or `symbol not found` for a function of OpenSSL, SQLite or zlib.** The library [does not export them](https://nodejs-mobile-reborn.github.io/docs/guides/packages-with-native-code.md). The package has to bring its own.
+
+**`WebAssembly` errors on iOS.** Some features are [not supported there](https://nodejs-mobile-reborn.github.io/docs/guides/webassembly-on-ios.md).
+
+## The app does not build
+
+**`Undefined symbols for architecture x86_64`.** Xcode builds for simulators on Intel processors, which the library does not support. Add `x86_64` for the simulator under **Build Settings > Excluded Architectures**.
+
+**The iOS deployment target is too low.** Node.js needs iOS 16.5. Raise it in the target, and in the `Podfile` if you use CocoaPods.
+
+**Gradle does not find the library.** Check that `settings.gradle.kts` has `mavenCentral()`, and that the version exists in the [changelog](https://nodejs-mobile-reborn.github.io/docs/changelog.md).
+
+## The server does not answer
+
+**After the phone was locked, on iOS.** If the app was in the background, the system has taken its port away. [Listen again](https://nodejs-mobile-reborn.github.io/docs/guides/keep-a-server-working-after-the-app-was-in-the-background.md).
+
+**`CLEARTEXT communication not permitted` on Android.** Allow HTTP for `127.0.0.1`, see [the example](https://nodejs-mobile-reborn.github.io/docs/examples.md#a-server-on-the-phone).
+
+## Ask for help
+
+Open an [issue on GitHub](https://github.com/unofficialmohit/nodejs-mobile-reborn/issues) with the version of the library, the phone and its system, and the output.
+
+
+
+---
+url: https://nodejs-mobile-reborn.github.io/docs/versions.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# Versions and updates
+
+The current version is **1.1.0**, with Node.js 26.15.1. The [changelog](https://nodejs-mobile-reborn.github.io/docs/changelog.md) lists what changed in each version.
+
+## How versions are counted
+
+From 1.5.0 on, the [React Native package](https://nodejs-mobile-reborn.github.io/react-native/index.md) has the same version as the library inside it.
+
+Every Node.js LTS update raises the minor version by one, for example from 1.5.0 to 1.6.0. So does a larger change to the library itself. A smaller one raises the last number. A new LTS line, such as Node.js 27 after 26, is also only a minor version, although it can remove things your script uses.
+
+So name an exact version in your app, and change it when you are ready to test.
+
+## Where updates come from
+
+1. Every six hours, a workflow looks for a new LTS version of Node.js.
+2. If there is one, it moves the changes of this project to the new source and compiles it for every platform.
+3. It runs over 100 tests in an app, and more than 7,500 tests of Node.js itself, in an emulator and a simulator. A test that passed in the last release has to pass again.
+4. Only if everything worked, it publishes a new version on GitHub and Maven Central.
+5. The [React Native package](https://nodejs-mobile-reborn.github.io/react-native/index.md) looks for new versions every hour. It runs its own tests, and then publishes an update with the same version, also after a patch.
+
+A version that is out never changes.
+
+:::tip
+The automatic tests run in an emulator and a simulator. Try a new version on a real phone before you ship it.
+:::
+
+## Update an app
+
+| Your app uses | What to change |
+| - | - |
+| Gradle | The version in `build.gradle.kts` |
+| Swift Package Manager | The exact version in Xcode, under **Package Dependencies** |
+| CocoaPods | The tag in the `Podfile`, then run `pod update nodejs-mobile-reborn` |
+| React Native | `npm install nodejs-mobile-react-native-reborn@latest`, then `pod install` and a new build |
+
+Then:
+
+- Read the release notes of [Node.js](https://nodejs.org/en/blog) if the major version changed.
+- Compile [packages with native code](https://nodejs-mobile-reborn.github.io/docs/guides/packages-with-native-code.md) again if they do not use Node-API.
+- Replace the file with [more languages](https://nodejs-mobile-reborn.github.io/docs/guides/languages.md), if you use one. It has to match exactly.
+
+
+
+---
+url: https://nodejs-mobile-reborn.github.io/docs/internals/how-it-works.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# How the library is built, step by step
+
+Node.js does not support Android as a library or iOS at all. This project takes the official source, changes a few files, compiles it as a library, and wraps that library for each platform. It does not keep a copy of Node.js: only what differs is in this repository, which is what makes it practical to follow every LTS release.
+
+```
+Node.js at the version in engine/node-version.txt
+   + engine/changes/      patches to Node.js files
+   + engine/additions/    files that Node.js does not have
+   = the source, checked against engine/source-hash.txt
+        → libnode.so               → platforms/android/  → nodejs-mobile-reborn-X.Y.Z.aar
+        → NodeMobile.xcframework   → platforms/ios/      → Swift package and pod at tag X.Y.Z
+```
+
+## Where things are
+
+| Folder | What is in it |
+| - | - |
+| `engine/` | Which Node.js this is, and everything we change in it |
+| `platforms/` | The Android and iOS libraries that apps use |
+| `tools/engine/` | Get the source, apply the changes, save them, move to another Node.js |
+| `tools/release/` | Find a new LTS version, raise our version, write the release notes, get a Mac at GitHub, go on after a failure |
+| `tests/` | The JavaScript tests, the commands that run them on a phone or a computer, the iOS test, and tests of the tools |
+| `build/` | The downloaded source and all results. Not in git, safe to delete |
+
+`Package.swift` and `nodejs-mobile-reborn.podspec` have to stay in the top folder, because Xcode and CocoaPods look for them there.
+
+## Step 1: Pin the Node.js version
+
+[node-version.txt](https://github.com/unofficialmohit/nodejs-mobile-reborn/blob/main/engine/node-version.txt) names the release. `VERSION` holds the version of this library, which is separate.
+
+## Step 2: Patch Node.js
+
+[engine/changes/](https://github.com/unofficialmohit/nodejs-mobile-reborn/blob/main/engine/changes) holds 19 patches to 23 files, applied in the order of their numbers. No file is in two patches. Each one says why it exists. They come from nodejs-mobile, were moved from Node.js 24 to 26, and were cut down: whatever Node.js 26 can do itself is gone. In short:
+
+| Area | Change |
+| - | - |
+| Build files | Compiler and linker settings for iOS, and a few for Android. Node.js knows that the library for iOS has a snapshot |
+| Process exit | `process.exit()` and uncaught errors stop Node.js instead of closing the app |
+| Signals | Node.js leaves the app's blocked signals alone, so Android can still report a hang |
+| V8 | No crash-signal handler for WebAssembly, and no instructions that older iPads lack |
+| Android | No user switching, workers survive environment variables that Android hides, `os.cpus()` counts the processors, and errors go to stderr like on a computer |
+| iOS | Reads the system's certificates, and gets a JavaScript replacement for WebAssembly, which `fetch` needs |
+| Language data | Keeps the rules for splitting text, without which `Intl.Segmenter` would crash the app, and the names of countries and languages |
+| Version | `process.versions.mobile` |
+
+`tools/engine/get-source.sh` downloads Node.js, applies everything, and compares the result with the hash in [source-hash.txt](https://github.com/unofficialmohit/nodejs-mobile-reborn/blob/main/engine/source-hash.txt). A build can therefore only ever compile what this repository describes.
+
+## Step 3: Compile it for phones
+
+[build-android.sh](https://github.com/unofficialmohit/nodejs-mobile-reborn/blob/main/engine/additions/tools/mobile/build-android.sh) makes `libnode.so` for one processor type. [build-ios.sh](https://github.com/unofficialmohit/nodejs-mobile-reborn/blob/main/engine/additions/tools/mobile/build-ios.sh) makes `NodeMobile.framework` for devices or for the simulator. Decisions worth knowing:
+
+- **NDK r29.** Node.js 26 needs a C++ library that older NDKs do not have.
+- **16 KB pages on Android**, which Google Play requires.
+- **The C++ library is inside `libnode.so`.** A separate `libc++_shared.so` would clash with the one that React Native and others bring.
+- **V8 without a JIT on iOS**, because Apple does not allow one.
+- **A snapshot on iOS**, from which Node.js starts 40% faster. It has the memory that Node.js needs at the start, and its own JavaScript in compiled form, and takes up 7 MB. Node.js normally makes it with a program for the computer, and has none when it is built for another system. But a Mac has the same kind of processor as an iPhone. So `build-ios.sh` links the library, runs a copy of it on the Mac to make the snapshot, and links it again with that inside. The library for Android has no snapshot.
+- **Rust** is needed for `Temporal`, which Node.js 26 has on by default.
+- **16 languages for `Intl`**, listed in [languages.txt](https://github.com/unofficialmohit/nodejs-mobile-reborn/blob/main/engine/additions/tools/mobile/languages.txt). All of them would add 25 MB.
+- **Left out:** single-executable apps and FFI, which have no use in an app, and Amaro, which runs `.ts` files. It takes 3 MB, and [compiling them first](https://nodejs-mobile-reborn.github.io/docs/guides/typescript.md) does more.
+- **Only the public functions are exported**, those in [exports.txt](https://github.com/unofficialmohit/nodejs-mobile-reborn/blob/main/engine/additions/tools/mobile/exports.txt): Node-API, libuv, and what V8 and Node.js mark as public. Native addons need no others.
+
+## Step 4: Connect the app and the script
+
+[bridge.cc](https://github.com/unofficialmohit/nodejs-mobile-reborn/blob/main/engine/additions/src/mobile/bridge.cc) starts Node.js and carries messages both ways. It is the same for both platforms. It also contains the JavaScript module `nodejs-mobile-reborn`.
+
+## Step 5: Wrap it for each platform
+
+- Android: [NodeRuntime.java](https://github.com/unofficialmohit/nodejs-mobile-reborn/blob/main/platforms/android/library/src/main/java/nodejs/mobile/reborn/NodeRuntime.java) copies the script out of the app package, starts the thread and delivers messages on the main thread. Output goes to Logcat.
+- iOS: [NodeRuntime.swift](https://github.com/unofficialmohit/nodejs-mobile-reborn/blob/main/platforms/ios/Sources/NodeRuntime.swift) does the same, and runs the script straight from the app bundle. Two files offer it to apps: [Package.swift](https://github.com/unofficialmohit/nodejs-mobile-reborn/blob/main/Package.swift) for the Swift Package Manager and [nodejs-mobile-reborn.podspec](https://github.com/unofficialmohit/nodejs-mobile-reborn/blob/main/nodejs-mobile-reborn.podspec) for CocoaPods. The second reads the address and the checksum of the framework from the first, so both always give an app the same binary.
+
+## Step 6: Test on a phone
+
+There are two sets of tests: those of this library, and those of Node.js itself.
+
+### The tests of this library
+
+A test app on each platform runs the [JavaScript tests](https://github.com/unofficialmohit/nodejs-mobile-reborn/blob/main/tests/on-device/nodejs-project/tests), over 100 of them, inside the app. Together they cover what a script expects from any Node.js:
+
+| File | What it tests |
+| - | - |
+| `basics.js` | The language, timers, errors, warnings, the process, global functions, deep recursion, memory |
+| `modules.js` | `require`, `import`, packages in `node_modules`, hooks, the compile cache |
+| `files.js` | Files, folders, copying, searching, streams, watching for changes, paths |
+| `data.js` | Buffers, streams, compression, events, URLs, dates, `Temporal`, `Intl`, `repl`, `diagnostics_channel` |
+| `crypto.js` | Hashes, encryption, signatures and keys, checked against the values in the standards |
+| `network.js` | HTTP, HTTPS, HTTP/2, `fetch`, WebSocket, TCP, UDP, DNS, and a request to the internet |
+| `workers.js` | Worker threads, shared memory, message channels |
+| `database.js` | SQLite |
+| `webassembly.js` | WebAssembly, and WASI on Android |
+| `system.js` | Device information, measuring, the debugger, profiling, reports, `node:test`, starting programs |
+| `phone.js` | What only an app has: messages, writable folders, the time zone and the DNS servers of the phone |
+
+Then the app checks that it goes on after Node.js ends, once through `stop()` and once through an uncaught error. [When a test fails](https://nodejs-mobile-reborn.github.io/docs/internals/updates-and-releases.md#when-a-test-fails) explains how to read the results.
+
+### The tests of Node.js itself
+
+Node.js comes with more than 7,500 tests of its own. [run-official.sh](https://github.com/unofficialmohit/nodejs-mobile-reborn/blob/main/tests/run-official.sh) builds a small `node` program around the library and runs them with it, also on the emulator and the simulator. These tests are written for computers, so some cannot pass on a phone. That is why the rule is: **a test that passed in the last release has to pass again.** The lists of those are `tests/official/passed-android.txt` and `passed-ios.txt`, and every release updates them. If the first run finds that more than a third fail, it is an error too.
+
+No test is left out silently. These folders do not run:
+
+| Folder | Why |
+| - | - |
+| `addons` | They need the C++ interface of V8, which this library does not offer. `node-api` and `js-native-api`, which test the one that it does, run |
+| `ffi`, `sea` | Those parts are not in this library |
+| `embedding`, `cctest`, `fuzzers` | They are C++ programs of their own |
+| `benchmark`, `doctool`, `tick-processor`, `tools`, `v8-updates` | They are about programs for the developers of Node.js |
+| `system-ca` | They need changes to the certificates of the system |
+
+If Node.js adds a folder, it runs by itself, or the build stops and asks for a decision. The summary of each run lists the folders above, the few single tests that Node.js switches off, and every test that did not pass.
+
+### The two ways to install it on iOS
+
+The tests above use the Swift package. [run-cocoapods.sh](https://github.com/unofficialmohit/nodejs-mobile-reborn/blob/main/tests/run-cocoapods.sh) then installs the library with CocoaPods, from a repository with a tag and a download as in a real release. It does that for all three ways to link a pod (static library, dynamic framework, static framework), builds a small app for devices and simulators each time, and checks that the script in it answers.
+
+### What this does not cover
+
+The tests run on an Android emulator with an x86_64 processor and on an iPhone simulator. The builds for real phones come from the same source, but nothing runs them automatically, so try a new version on a real phone before you ship it.
+
+## Step 7: Build and release on GitHub
+
+- [build-and-test.yml](https://github.com/unofficialmohit/nodejs-mobile-reborn/blob/main/.github/workflows/build-and-test.yml) first runs the JavaScript tests on ordinary Node.js, which takes seconds and finds a test that does not fit a new version. Then it compiles the three Android and two iOS variants, packages them, and runs both sets of tests from step 6. All its jobs run on Linux. Those for iOS only wait there for the next workflow.
+- [mac.yml](https://github.com/unofficialmohit/nodejs-mobile-reborn/blob/main/.github/workflows/mac.yml) does the work that needs a Mac. GitHub often has none, and then cancels the job after 15 minutes. So [run-on-mac.py](https://github.com/unofficialmohit/nodejs-mobile-reborn/blob/main/tools/release/run-on-mac.py) starts it and asks again until there is one, while the release waits.
+- [release.yml](https://github.com/unofficialmohit/nodejs-mobile-reborn/blob/main/.github/workflows/release.yml) looks for a new Node.js LTS every six hours and does everything above for it. If a job fails, [retry.yml](https://github.com/unofficialmohit/nodejs-mobile-reborn/blob/main/.github/workflows/retry.yml) runs it once more. [maven.yml](https://github.com/unofficialmohit/nodejs-mobile-reborn/blob/main/.github/workflows/maven.yml) then publishes the AAR on Maven Central. [updates-and-releases.md](https://nodejs-mobile-reborn.github.io/docs/internals/updates-and-releases.md) describes that.
+
+## Names
+
+The library is `nodejs-mobile-reborn` everywhere a hyphen is allowed: the repository, the Android artifact, the Swift package, the pod and the JavaScript module. Java and Swift do not allow hyphens in names, so the Java package is `nodejs.mobile.reborn` and the Swift module is `NodejsMobileReborn`, with both package managers.
+
+
+
+---
+url: https://nodejs-mobile-reborn.github.io/docs/internals/building.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# Build it yourself
+
+You only need this to change the library. Node.js takes hours to compile. To change the Java or Swift code only, take the binaries from a [release](https://github.com/unofficialmohit/nodejs-mobile-reborn/releases) instead.
+
+## Compile
+
+| To build | You need | Command |
+| - | - | - |
+| The source | git, Python 3 | `tools/engine/get-source.sh` |
+| Android | Linux, clang 19, NDK r29, Rust with the Android target | `cd build/node-source && tools/mobile/build-android.sh <ndk> arm64-v8a ../android` |
+| iOS | Apple Silicon Mac, Xcode 16.3 or newer, Rust with the iOS targets | `cd build/node-source && tools/mobile/build-ios.sh simulator ../ios` |
+
+[build-and-test.yml](https://github.com/unofficialmohit/nodejs-mobile-reborn/blob/main/.github/workflows/build-and-test.yml) has the exact setup, including how the parts are packaged.
+
+## Test
+
+| Command | What it does |
+| - | - |
+| `tests/run-computer.sh` | The JavaScript tests on the Node.js of your computer, without building anything |
+| `tests/run-android.sh` | The same tests in an app on an Android emulator or phone |
+| `tests/run-ios.sh` | The same tests in an app on the iOS simulator |
+| `tests/run-cocoapods.sh` | Installs the library with CocoaPods in all three ways, and starts an app |
+| `tests/run-official.sh` | The tests that Node.js itself has |
+
+## Change something
+
+- Changes to files of Node.js are patches in [engine/changes](https://github.com/unofficialmohit/nodejs-mobile-reborn/tree/main/engine/changes).
+- New files are in [engine/additions](https://github.com/unofficialmohit/nodejs-mobile-reborn/tree/main/engine/additions).
+- The Android and iOS code that apps call is in [platforms](https://github.com/unofficialmohit/nodejs-mobile-reborn/tree/main/platforms).
+- This website is in [website](https://github.com/unofficialmohit/nodejs-mobile-reborn/tree/main/website). Its guides are made from the files in [docs](https://github.com/unofficialmohit/nodejs-mobile-reborn/tree/main/docs).
+
+[How it is built](https://nodejs-mobile-reborn.github.io/docs/internals/how-it-works.md) explains the steps, and [Updates and releases](https://nodejs-mobile-reborn.github.io/docs/internals/updates-and-releases.md) how a change becomes a release.
+
+
+
+---
+url: https://nodejs-mobile-reborn.github.io/docs/internals/updates-and-releases.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# How updates work
+
+## First-time setup
+
+1. Create a public repository named `nodejs-mobile-reborn` on GitHub and push this project to its `main` branch. It has to be public for apps to download releases without signing in, and GitHub's build machines are free for public repositories.
+2. That is all. The first push starts the **Release** workflow, which builds and publishes the version in `VERSION`.
+
+No secrets are needed, except for [Maven Central](#maven-central). If `main` is protected, allow GitHub Actions to push to it, because each release updates it.
+
+## What happens when Node.js releases a new LTS version
+
+Every six hours, [release.yml](https://github.com/unofficialmohit/nodejs-mobile-reborn/blob/main/.github/workflows/release.yml):
+
+1. Reads the list of releases on nodejs.org and takes the highest LTS version. If that is newer than `engine/node-version.txt`, it goes on. The tag must also exist in `nodejs/node` on GitHub, which is where the source comes from.
+2. Raises the minor version: 1.0.0 becomes 1.1.0. A version that was already released is never used again.
+3. Moves the patches to the new source, on a branch named `release/1.1.0`.
+4. Builds Node.js for every platform. On an emulator and a simulator, it runs over 100 tests in an app and more than 7,500 tests of Node.js itself.
+5. Publishes the release `1.1.0` with all files, then updates `main`.
+6. Publishes the same AAR on Maven Central, if that is set up.
+
+The [React Native package](https://github.com/unofficialmohit/nodejs-mobile-react-native-reborn) always has the same version as the library inside it. Every hour, its workflow **Update Node.js** looks for a new release here, also a patch. It tests the package with that, and publishes it with the same version.
+
+Nothing is published unless every step before it worked. Old releases stay as they are, and an app that names an exact version notices nothing.
+
+To follow another version, or to run it at once, open **Actions > Release > Run workflow**. The field takes a version such as `v26.16.0`.
+
+## When an update fails
+
+A job that fails gets a second try by itself, after a quarter of an hour. If it fails again, the workflow opens an issue labelled `release-failed`, with a link to the log. While the issue is open, the schedule leaves that Node.js version alone. A newer one gets its own attempt.
+
+**A passing problem**, such as a download that broke off twice: choose **Re-run failed jobs** on the run. Finished builds are kept.
+
+**GitHub has no Mac.** That is not a failure, and nobody has to do anything. The jobs for iOS ask for one again and again, and their log says which try it is. After almost six hours, which is as long as a job may run, they end with the step "Continue later", and the release goes on by itself a quarter of an hour later. Only after ten rounds of that does it open an issue.
+
+**A patch no longer fits.** The log names the patch and the files. On your computer:
+
+```sh
+tools/engine/update-node.sh v26.16.0        # stops at the same patch
+# edit the files it names, in build/node-source/
+git -C build/node-source add -u && git -C build/node-source am --continue
+ANY_HASH=1 tools/engine/apply-changes.sh
+tools/engine/save-changes.py build/node-source
+git add -A && git commit -m "Update Node.js to v26.16.0" && git push
+```
+
+Repeat the middle steps if another patch conflicts. The push changes `VERSION`, and that starts the release. If Node.js now contains the change itself, run `git -C build/node-source am --skip` instead and delete the patch from `engine/changes/`.
+
+**It does not compile, or a test fails.** For a test, read [the next section](#when-a-test-fails) first. The workflow leaves its work on a branch such as `release/1.1.0`:
+
+```sh
+git fetch && git switch release/1.1.0
+tools/engine/get-source.sh                  # the whole source, in build/node-source/
+# fix the files there and compile, see README.md
+git -C build/node-source commit -a -m fix
+tools/engine/save-changes.py build/node-source
+git add -A && git commit -m "Fix the build on Node.js v26.16.0"
+git switch main && git merge release/1.1.0 && git push
+```
+
+If the fix touches a Node.js file that no patch has yet, `save-changes.py` asks which patch it belongs to. Name one with `--put src/file.cc=18-what-it-does`. A new number makes a new patch.
+
+The push starts the release, because it changes `VERSION`. If `VERSION` on `main` already had that number, start the **Release** workflow by hand.
+
+## When a test fails
+
+The build fails and nothing is released. On the page of the workflow run on GitHub you find:
+
+- **The summary**, below the list of jobs. It names every failed test, with its file, line and error.
+- **Annotations**, the same errors in short. In a pull request they also appear at the line of the test.
+- **The log** of the job, with the result of every test. Below a failure on Android are the last lines that Node.js and Android wrote. The log for iOS is in a run of its own, in the workflow **Mac**. The job for iOS links to it.
+- **Artifacts** named `test-results-android` and `test-results-ios`, with the complete logs and, for iOS, the crash reports. `official-tests-android` and `official-tests-ios` have the output of every test of Node.js itself that did not pass.
+
+"Node.js crashed, hung or stopped during this test" means that the whole app died there, so the tests after it did not run.
+
+Which job failed says where to look:
+
+| Failed job | What it means |
+| - | - |
+| Patches and tools | The test also fails on ordinary Node.js. Either Node.js changed and the test has to follow, or this version has a bug. |
+| Android library, iOS library | It works on a computer but not on that phone, so a patch or a build setting is the likely reason. |
+| iOS library, in the step with CocoaPods | The library works, but an app cannot install or build it as a pod. Look at the podspec, or at what a new Xcode or CocoaPods changed. |
+| Tests of Node.js itself on Android, on iOS | A test that passed in the last release failed three times in a row, and it passes on ordinary Node.js. |
+
+To run the tests on your computer, with the Node.js installed there:
+
+```sh
+tests/run-computer.sh             # all of them, in a few seconds
+tests/run-computer.sh crypto      # one file
+```
+
+To add a test, add a function to a file in `tests/on-device/nodejs-project/tests/`. It fails when it throws an error. If it returns a text, it counts as skipped, for that reason.
+
+### The tests of Node.js itself
+
+`tests/official/passed-android.txt` and `passed-ios.txt` name the tests that passed in the last release, and those have to pass again. Every release updates both files. Until the first release they do not exist, so the first run cannot find a test that got worse. It only makes the lists, and fails if more than a third of the tests do.
+
+New tests that fail do not stop a release, because many can only work on a computer. The summary lists them, so have a look.
+
+If a test changed in Node.js so that it cannot pass on a phone any more, delete its line from the file, commit and push. Do that only when you know why it fails.
+
+If a test passes or fails by chance on one platform, deleting the line does not help, because it comes back the next time the test passes. Add the test to `KNOWN` in `tests/official/run.py` instead, with a comment that says why and a piece of its error. Only that error is accepted then.
+
+To run some of them yourself:
+
+```sh
+tests/run-official.sh computer 'parallel/test-fs-*'    # with the Node.js installed here
+tests/run-official.sh ios parallel/test-path           # with build/ios/, on a Mac
+```
+
+The first time, this downloads the source of Node.js to `build/official-tests/`, about 200 MB. For Android, it needs Linux on an Intel or AMD processor, with an emulator running. It refuses a real phone, because it replaces files there.
+
+## Releasing a change of your own
+
+Push the change to `main`. Then open **Actions > Release > Run workflow**, tick **Release what is on main as a new version**, and start it. It raises the last number, so 1.0.0 becomes 1.0.1, and then builds, tests and publishes everything, also on Maven Central. All of Node.js is compiled again, because the version is a part of it. That takes hours.
+
+A version that is out is never replaced. Maven Central does not allow it, and an app that names a version has to get the same library every time.
+
+A change of the React Native package needs a new version here too, even if nothing else has changed. Describe it in the changelog of that package under `## Unreleased`, push it there, and then start the release here as above.
+
+To raise another number or to describe the change in `CHANGELOG.md`, prepare the version on your computer. The push starts the release:
+
+```sh
+tools/release/bump-version.py patch         # or minor, or major
+ANY_HASH=1 tools/engine/get-source.sh --light
+tools/engine/save-changes.py build/node-source    # updates engine/source-hash.txt
+rm -rf build/node-source
+```
+
+Do the last three commands after any change in `engine/additions/`, too.
+
+## Maven Central
+
+Apps for Android get the library from [Maven Central](https://central.sonatype.com/artifact/io.github.unofficialmohit/nodejs-mobile-reborn). [maven.yml](https://github.com/unofficialmohit/nodejs-mobile-reborn/blob/main/.github/workflows/maven.yml) publishes it there after each release, as soon as these secrets exist in the environment `release`, under **Settings > Environments > release**:
+
+| Secret | What it is |
+| - | - |
+| `MAVEN_CENTRAL_USERNAME`, `MAVEN_CENTRAL_PASSWORD` | The two halves of a token |
+| `SIGNING_KEY` | The private key that signs the files, as text |
+| `SIGNING_KEY_PASSWORD` | Its password. Leave this secret out if the key has none |
+
+Without them, a release is only on GitHub.
+
+**The token.** Sign in at [central.sonatype.com](https://central.sonatype.com) with the GitHub account `unofficialmohit`. Under **View Namespaces**, `io.github.unofficialmohit` has to be there and verified. Then make a token on the page [User tokens](https://central.sonatype.com/usertoken). When it expires, make a new one and replace both secrets.
+
+**The key.** One that you already use for another project works too. To make a new one on a Mac, run `brew install gnupg` and then the commands below. The name and the address are public, and cannot be taken back:
+
+```sh
+gpg --quick-generate-key 'unofficialmohit <ADDRESS>' rsa4096 sign never    # asks for a new password
+gpg --list-secret-keys                                                     # shows its long number
+gpg --keyserver keyserver.ubuntu.com --send-keys NUMBER                    # Maven Central looks there
+gpg --armor --export-secret-keys NUMBER | pbcopy                           # paste this as SIGNING_KEY
+```
+
+Keep a copy of the key and its password in a safe place, and never put either into a file of this project.
+
+**A release that is only on GitHub**: open **Actions > Maven Central > Run workflow** and enter its version. If it is on Maven Central already, nothing happens. A version there can never be changed or deleted.
+
+**The limit.** Maven Central is free for open source, but counts how many megabytes an account publishes in a month. The AAR alone has about 70 MB, which can be more than the limit. The page **Publishing > Usage Center** shows it. One month above it is no problem. If releases come every month, ask [central-support@sonatype.com](mailto:central-support@sonatype.com) for a higher limit.
+
+## Good to know
+
+- To stop a release, cancel its run. A Mac that is at work goes on, and the next release uses what it builds. To stop that too, cancel the run of the workflow **Mac**.
+- GitHub turns off schedules in a public repository after 60 days without activity. Every release counts as activity. GitHub sends an email first, and the Actions page has a button to turn it on again.
+- A new LTS line is the update most likely to need work by hand. The next one is Node.js 27, planned for October 2027.
+
+
+
+---
+url: https://nodejs-mobile-reborn.github.io/docs/api/javascript.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# JavaScript API
+
+```js
+const app = require('nodejs-mobile-reborn');
+// or
+import * as app from 'nodejs-mobile-reborn';
+```
+
+The module is built into the library. It is not on npm, and you do not add it to `package.json`. It only exists on the main thread of Node.js, not in workers.
+
+## `app.on(channel, listener)` \{#on}
+
+Calls `listener(message)` with each message that the app sends on the channel.
+
+| Parameter | Type | Description |
+| - | - | - |
+| `channel` | `string` | Any name. The app uses the same one |
+| `listener` | `(message: string) => void` | Called once for each message, in the order they were sent |
+
+- Messages that arrived before the first listener of a channel are kept, and delivered to it.
+- Adding the same function twice has no effect.
+- Node.js keeps running while there is at least one listener, as it does for a server that listens.
+- An error in a listener is an ordinary uncaught error: it stops Node.js, unless you handle `uncaughtException`.
+
+## `app.off(channel, listener)` \{#off}
+
+Removes a listener. When the last one is gone and nothing else is open, Node.js ends.
+
+## `app.send(channel, message)` \{#send}
+
+Sends a message to the app. Both parameters have to be strings, or it throws a `TypeError`. A message that nobody in the app listens for is dropped.
+
+```js
+app.send('progress', JSON.stringify({ done: 3, total: 10 }));
+```
+
+## `process.exit()` and errors \{#exit}
+
+`process.exit()` and uncaught errors stop Node.js and leave the app running. The app gets the exit code through `onExit`.
+
+## `process.versions.mobile` \{#version}
+
+The version of this library, such as `1.1.0`. It is undefined in ordinary Node.js, which tells a script where it runs:
+
+```js
+const isInApp = process.versions.mobile !== undefined;
+```
+
+`process.platform` is `android` or `ios`, and `process.arch` is `arm64`, `arm` or `x64`.
+
+## Types for TypeScript
+
+Put this in a file named `nodejs-mobile-reborn.d.ts` in your project:
+
+```ts title="nodejs-mobile-reborn.d.ts"
+declare module 'nodejs-mobile-reborn' {
+  export function on(channel: string, listener: (message: string) => void): void;
+  export function off(channel: string, listener: (message: string) => void): void;
+  export function send(channel: string, message: string): void;
+}
+```
+
+
+
+---
+url: https://nodejs-mobile-reborn.github.io/docs/api/android.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# Android API
+
+```kotlin
+import nodejs.mobile.reborn.NodeRuntime
+```
+
+All methods are static, because an app process has only one Node.js.
+
+## `start(context, script, ...arguments)` \{#start}
+
+Starts Node.js on a thread of its own and returns at once.
+
+| Parameter | Type | Description |
+| - | - | - |
+| `context` | `Context` | Any context. Only the application context is kept |
+| `script` | `String` | The script, relative to `assets/nodejs-project`. An absolute path is used as it is |
+| `arguments` | `String...` | What the script finds in `process.argv`, from index 2 |
+
+Throws an `IllegalStateException` if Node.js was started before in this process, even if it has ended since. Everything that goes wrong later, such as a script that does not exist, is in Logcat and arrives at [`onExit`](#onexit).
+
+The working directory and the home directory of the script are `context.filesDir`, and its temporary directory is `context.cacheDir`.
+
+## `on(channel, listener)` \{#on}
+
+Calls the listener on the main thread for every message that the script sends on the channel. Add listeners before `start`: a message nobody listens for is dropped.
+
+```kotlin
+val listener = NodeRuntime.MessageListener { message -> textView.text = message }
+NodeRuntime.on("greeting", listener)
+```
+
+If you do not need to remove it, a lambda is enough: `NodeRuntime.on("greeting") { message -> … }`.
+
+## `off(channel, listener)` \{#off}
+
+Removes a listener that was added with `on`. Pass the same object.
+
+## `send(channel, message)` \{#send}
+
+Sends a message to the script, from any thread. Messages sent early wait until the script listens to the channel. Returns `false` if Node.js has stopped.
+
+## `stop()` \{#stop}
+
+Stops Node.js as if the script had called `process.exit()`, after the messages sent before. Returns at once, and `onExit` tells when it has stopped. Returns `false` if Node.js is not running.
+
+A script that never returns to the event loop, such as `while (true) {}`, is not interrupted. See [Stop Node.js](https://nodejs-mobile-reborn.github.io/docs/guides/stop-nodejs.md).
+
+## `onExit(listener)` \{#onexit}
+
+Calls the listener on the main thread with the exit code once Node.js has stopped. The code is `-1` if Node.js could not be started.
+
+```kotlin
+NodeRuntime.onExit { code -> Log.i("MyApp", "Node.js ended with code $code") }
+```
+
+## Interfaces
+
+```java
+public interface MessageListener {
+    void onMessage(String message);
+}
+
+public interface ExitListener {
+    void onExit(int code);
+}
+```
+
+
+
+---
+url: https://nodejs-mobile-reborn.github.io/docs/api/ios.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# iOS API
+
+```swift
+import NodejsMobileReborn
+```
+
+`NodeRuntime` has only static functions, because an app process has only one Node.js.
+
+## `start(script:arguments:in:)` \{#start}
+
+```swift
+static func start(script: String, arguments: [String] = [], in bundle: Bundle = .main) throws
+```
+
+Starts Node.js on a thread of its own and returns at once.
+
+| Parameter | Description |
+| - | - |
+| `script` | The script, relative to `nodejs-project` in the bundle. An absolute path is used as it is |
+| `arguments` | What the script finds in `process.argv`, from index 2 |
+| `bundle` | The bundle that contains `nodejs-project` |
+
+The working directory of the script is the Application Support directory of the app.
+
+It throws a `NodeRuntime.StartError`:
+
+| Error | Meaning |
+| - | - |
+| `.alreadyStarted` | Node.js was started before in this process, even if it has ended since |
+| `.scriptNotFound(String)` | There is no file at this path. Usually the folder was not added as a folder reference |
+
+## `on(_:_:)` \{#on}
+
+```swift
+@discardableResult
+static func on(_ channel: String, _ listener: @escaping @MainActor @Sendable (String) -> Void) -> Subscription
+```
+
+Calls the listener on the main actor for every message that the script sends on the channel. Add listeners before `start`: a message nobody listens for is dropped.
+
+Listening goes on until you call `cancel()` on the returned subscription. Letting go of it does not end it.
+
+## `send(_:_:)` \{#send}
+
+```swift
+@discardableResult
+static func send(_ channel: String, _ message: String) -> Bool
+```
+
+Sends a message to the script, from any thread. Messages sent early wait until the script listens to the channel. Returns `false` if Node.js has stopped.
+
+## `stop()` \{#stop}
+
+```swift
+@discardableResult
+static func stop() -> Bool
+```
+
+Stops Node.js as if the script had called `process.exit()`, after the messages sent before. Returns at once, and `onExit` tells when it has stopped. Returns `false` if Node.js is not running.
+
+A script that never returns to the event loop, such as `while (true) {}`, is not interrupted. See [Stop Node.js](https://nodejs-mobile-reborn.github.io/docs/guides/stop-nodejs.md).
+
+## `onExit(_:)` \{#onexit}
+
+```swift
+static func onExit(_ listener: @escaping @MainActor @Sendable (Int32) -> Void)
+```
+
+Calls the listener on the main actor with the exit code once Node.js has stopped. The code is `-1` if Node.js could not be started.
+
+
+
+---
+url: https://nodejs-mobile-reborn.github.io/docs/api/environment.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# Environment variables
+
+Node.js reads some settings from environment variables. An app has no command line, so set them in code, **before** `start`:
+
+**Android**
+
+```kotlin
+import android.system.Os
+
+Os.setenv("NODE_OPTIONS", "--max-old-space-size=256", true)
+NodeRuntime.start(context, "main.js")
+```
+
+**iOS**
+
+```swift
+setenv("NODE_OPTIONS", "--max-old-space-size=256", 1)
+try NodeRuntime.start(script: "main.js")
+```
+
+**React Native**
+
+```ts
+nodejs.start('main.js', { env: { NODE_OPTIONS: '--max-old-space-size=256' } });
+```
+
+Your own variables work the same way. The script reads them from `process.env`.
+
+## Useful variables
+
+| Variable | What it does |
+| - | - |
+| `NODE_OPTIONS` | [Options of Node.js](https://nodejs.org/docs/latest-v26.x/api/cli.html#node_optionsoptions), separated by spaces |
+| `NODE_EXTRA_CA_CERTS` | A file with [certificates of your own](https://nodejs-mobile-reborn.github.io/docs/guides/certificates-and-local-networks.md) |
+| `NODE_ICU_DATA` | A folder with the data for [more languages](https://nodejs-mobile-reborn.github.io/docs/guides/languages.md) |
+| `NODE_COMPILE_CACHE` | A folder where Node.js keeps compiled code for a faster start. See below |
+
+## Useful options
+
+| In `NODE_OPTIONS` | What it does |
+| - | - |
+| `--max-old-space-size=256` | Limits the memory for JavaScript objects, in megabytes |
+| `--inspect` | Opens the [debugger](https://nodejs-mobile-reborn.github.io/docs/guides/debug-and-measure.md) |
+| `--cpu-prof` | Writes a [profile](https://nodejs-mobile-reborn.github.io/docs/guides/debug-and-measure.md) when Node.js stops |
+| `--enable-source-maps` | Errors name the line in the [TypeScript](https://nodejs-mobile-reborn.github.io/docs/guides/typescript.md) |
+
+## Keep compiled code \{#compile-cache}
+
+With `NODE_COMPILE_CACHE`, Node.js loads scripts and packages faster from the second start on. It writes the cache when it exits, which hardly ever happens in an app. So write it yourself, once the script has loaded its packages:
+
+```js
+const { flushCompileCache } = require('node:module');
+setTimeout(flushCompileCache, 5000).unref();
+```
+
+Use a folder in the cache directory of the app. The [React Native package](https://nodejs-mobile-reborn.github.io/react-native/api-nodejs.md#compile-cache) does all of this by itself.
+
+## What is already set
+
+On Android, the library sets `HOME` to the files directory and `TMPDIR` to the cache directory of the app. On iOS, the system sets both.
+
+An iPhone does not allow files directly in `HOME`, although a simulator does. If a package wants to keep files there, give it another folder before you load it:
+
+```js
+process.env.HOME = process.cwd();
+```
+
+On Android, `TZ` has no effect: local time always follows the time zone of the phone.
+
+
+
+---
+url: https://nodejs-mobile-reborn.github.io/react-native/index.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# Node.js in React Native
+
+`nodejs-mobile-react-native-reborn` runs Node.js inside your React Native app, on Android and iOS. Node.js runs on its own thread next to your app, and both exchange messages through a channel.
+
+It contains [the library](https://nodejs-mobile-reborn.github.io/docs/index.md) of this website, and has the same version as that from 1.5.0 on. The current version, **0.4.0**, comes with Node.js 26.15.1. The [changelog](https://nodejs-mobile-reborn.github.io/docs/changelog.md) lists what changed in each version.
+
+## What you get
+
+- The built-in modules of Node.js and most npm packages
+- Packages with native code, which are compiled for Android and iOS while your app is built
+- A TurboModule for the New Architecture
+- No changes to native code. Apart from the [minimum version of iOS](https://nodejs-mobile-reborn.github.io/react-native/installation.md#minimum-version-of-ios), you do not edit Gradle files, the Podfile, the Xcode project, Kotlin, Swift or Objective-C
+- CocoaPods and Swift Package Manager
+- Devices with 16 KB memory pages on Android
+- TypeScript types on both sides
+
+## Requirements
+
+| | |
+| - | - |
+| React Native | 0.76 or newer, with the New Architecture |
+| Android | 7.0 (API 24) or newer, on `arm64-v8a`, `armeabi-v7a` or `x86_64` |
+| iOS | 16.5 or newer, on devices and on simulators of Macs with Apple silicon |
+| Your computer | Node.js 20.19.4 or newer |
+
+Expo Go cannot load this package, because it contains native code. Use a development build.
+
+## In short
+
+```sh
+npm install nodejs-mobile-react-native-reborn
+npx nodejs-mobile-react-native-reborn init
+```
+
+```js title="nodejs-assets/nodejs-project/main.js"
+const { channel } = require('nodejs-mobile-react-native-reborn/rn-bridge');
+
+channel.on('message', (message) => {
+  channel.send(`Node.js ${process.version} received: ${message}`);
+});
+```
+
+```tsx title="App.tsx"
+import nodejs from 'nodejs-mobile-react-native-reborn';
+
+nodejs.channel.addListener('message', (message) => console.log(message));
+nodejs.start('main.js').catch(console.error);
+nodejs.channel.send('Hello');
+```
+
+## Next
+
+- [Installation](https://nodejs-mobile-reborn.github.io/react-native/installation.md)
+- [Usage](https://nodejs-mobile-reborn.github.io/react-native/usage.md)
+- [Upgrade](https://nodejs-mobile-reborn.github.io/react-native/upgrading.md) from `nodejs-mobile-react-native`
+- The package on [npm](https://www.npmjs.com/package/nodejs-mobile-react-native-reborn) and [GitHub](https://github.com/unofficialmohit/nodejs-mobile-react-native-reborn)
+
+
+
+---
+url: https://nodejs-mobile-reborn.github.io/react-native/installation.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# Installation
+
+## 1. Install the package
+
+
+```sh [npm]
+npm install nodejs-mobile-react-native-reborn
+```
+
+```sh [yarn]
+yarn add nodejs-mobile-react-native-reborn
+```
+
+```sh [pnpm]
+pnpm add nodejs-mobile-react-native-reborn
+```
+
+```sh [bun]
+bun add nodejs-mobile-react-native-reborn
+```
+
+```sh [deno]
+deno add npm:nodejs-mobile-react-native-reborn
+```
+
+```sh [vlt]
+vlt install nodejs-mobile-react-native-reborn
+```
+
+
+## 2. Create the Node.js project
+
+```sh
+npx nodejs-mobile-react-native-reborn init
+```
+
+This creates `nodejs-assets/nodejs-project` with a small example. It never changes an existing project.
+
+## 3. Set the minimum version of iOS \{#minimum-version-of-ios}
+
+Node.js 26 needs iOS 16.5, and a new React Native app starts with an older version.
+
+**React Native**
+
+Change it in two places:
+
+- In `ios/Podfile`, if you use CocoaPods: `platform :ios, '16.5'`
+- In Xcode, under **Build Settings > iOS Deployment Target** of the project and the app target: `16.5`
+
+**Expo**
+
+Set it with [`expo-build-properties`](https://docs.expo.dev/versions/latest/sdk/build-properties/):
+
+```json title="app.json"
+{
+  "expo": {
+    "plugins": [
+      ["expo-build-properties", { "ios": { "deploymentTarget": "16.5" } }]
+    ]
+  }
+}
+```
+
+## 4. Install the iOS part
+
+Use the package manager of your app:
+
+**CocoaPods**
+
+```sh
+cd ios && pod install
+```
+
+**Swift Package Manager**
+
+This needs React Native 0.89 or newer:
+
+```sh
+cd ios && npx react-native spm
+```
+
+## 5. Build the app
+
+Build and run the app as usual. Android needs no extra step.
+
+The Node.js library (about 70 MB for Android, 46 MB for iOS) is downloaded once, by the first Android build and by the iOS command above. Its checksum is verified, and it is kept in a cache for your other projects. For Android it comes from Maven Central, or from GitHub if that does not work. For iOS it comes from GitHub. The headers of Node.js (10 MB) come from nodejs.org.
+
+## Switch from CocoaPods to Swift Package Manager
+
+An app uses one of the two at a time. React Native can switch it in both directions, and this package needs no extra steps:
+
+```sh
+cd ios
+npx react-native spm add --deintegrate   # from CocoaPods to Swift Package Manager
+npx react-native spm deinit              # and back, followed by `pod install`
+```
+
+After switching to Swift Package Manager, open the `.xcodeproj` instead of the `.xcworkspace`.
+
+
+
+---
+url: https://nodejs-mobile-reborn.github.io/react-native/usage.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# Usage
+
+## The Node.js side
+
+It is a regular Node.js project in `nodejs-assets/nodejs-project`:
+
+```js title="nodejs-assets/nodejs-project/main.js"
+const { channel } = require('nodejs-mobile-react-native-reborn/rn-bridge');
+
+channel.on('message', (message) => {
+  channel.send(`Node.js ${process.version} received: ${message}`);
+});
+```
+
+## The React Native side
+
+Start it and listen for messages:
+
+```tsx title="App.tsx"
+import { useEffect, useState } from 'react';
+import { Button, Text, View } from 'react-native';
+import nodejs from 'nodejs-mobile-react-native-reborn';
+
+export default function App() {
+  const [reply, setReply] = useState('');
+
+  useEffect(() => {
+    const subscription = nodejs.channel.addListener('message', setReply);
+    nodejs.start('main.js').catch(console.error);
+    return () => subscription.remove();
+  }, []);
+
+  return (
+    <View>
+      <Button title="Send" onPress={() => nodejs.channel.send('Hello')} />
+      <Text>{reply}</Text>
+    </View>
+  );
+}
+```
+
+Calling `start` again while Node.js is running does nothing, so this is safe when the component is mounted twice or JavaScript is reloaded.
+
+## Events with names
+
+`send` and the `message` event are enough for a start. With `post` you can name your own events, and pass several values:
+
+```js title="main.js"
+channel.on('add', (a, b) => {
+  channel.post('sum', { a, b, result: a + b });
+});
+```
+
+```ts title="App.tsx"
+nodejs.channel.addListener('sum', ({ result }) => console.log(result));
+nodejs.channel.post('add', 2, 3);
+```
+
+Unlike in the native library, messages do not have to be strings. Anything that JSON supports works, plus `BigInt`.
+
+## npm packages
+
+Install them in the Node.js project, not in the app:
+
+```sh
+cd nodejs-assets/nodejs-project
+npm install express
+```
+
+[Packages with native code](https://nodejs-mobile-reborn.github.io/react-native/native-packages.md) work too.
+
+## Change the script
+
+The project becomes part of the app when the app is built, so rebuild the app after changing it. Fast Refresh and reloading JavaScript only affect the React Native side. Node.js keeps running during a reload.
+
+## Where the output goes
+
+- Android: `adb logcat -s NODEJS-MOBILE`
+- iOS: the console of Xcode
+
+
+
+---
+url: https://nodejs-mobile-reborn.github.io/react-native/api-react-native.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# API in React Native
+
+```ts
+import nodejs from 'nodejs-mobile-react-native-reborn';
+```
+
+Everything is also available as a named export, for example `import { start, channel } from 'nodejs-mobile-react-native-reborn'`.
+
+## `nodejs.start(scriptFileName, options?)` \{#start}
+
+Starts Node.js with a file of the project. Returns a promise that resolves once Node.js was launched, and rejects if the file does not exist.
+
+Node.js runs once per app process: calling `start` while it is running does nothing, and it cannot be started again after it has ended.
+
+```ts
+await nodejs.start('main.js', {
+  args: ['--verbose'],
+  env: { API_URL: 'https://example.com' },
+});
+```
+
+| Option | Type | Description |
+| - | - | - |
+| `args` | `string[]` | Arguments for the script, available in `process.argv` |
+| `env` | `Record<string, string>` | Environment variables that are set before Node.js starts |
+| `redirectOutputToLogcat` | `boolean` | Android only. Shows the output of Node.js in logcat, on by default |
+
+## `nodejs.startWithArgs(command, options?)` \{#startwithargs}
+
+Like `start`, with the script and its arguments in one string: `nodejs.startWithArgs('main.js --verbose')`. The string is split at spaces. Use `args` for arguments that contain spaces.
+
+## `nodejs.startWithScript(source, options?)` \{#startwithscript}
+
+Starts Node.js with source code instead of a file. Because there is no file name in `process.argv`, the arguments start at `process.argv[1]`. With `start` and `startWithArgs` they start at `process.argv[2]`.
+
+## `nodejs.isRunning()` \{#isrunning}
+
+Returns whether Node.js is running.
+
+## `nodejs.addExitListener(listener)` \{#addexitlistener}
+
+Calls the listener with the exit code when Node.js ends, for example after `process.exit()` or an uncaught exception. The app keeps running. Returns a subscription with a `remove()` method.
+
+```ts
+const subscription = nodejs.addExitListener((code) => {
+  console.warn(`Node.js ended with code ${code}`);
+});
+```
+
+## `nodejs.channel` \{#channel}
+
+| Method | Description |
+| - | - |
+| `post(event, ...args)` | Sends an event to Node.js |
+| `send(...args)` | Sends a `message` event to Node.js |
+| `addListener(event, listener, context?)`, `on(…)` | Listens to an event from Node.js. Returns a subscription with `remove()` |
+| `once(event, listener, context?)` | Listens to the next event only |
+| `removeListener(event, listener, context?)`, `off(…)` | Removes a listener |
+| `removeAllListeners(event?)` | Removes all listeners, or those of one event |
+| `listenerCount(event)` | Returns the number of listeners |
+
+Arguments can be anything that JSON supports, plus `BigInt`. As in JSON, a `Date` arrives as a string and functions are left out. Convert binary data to a string first, for example with Base64.
+
+Messages sent before Node.js is ready are delivered once the project has loaded the bridge.
+
+
+
+---
+url: https://nodejs-mobile-reborn.github.io/react-native/api-nodejs.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# API in Node.js
+
+`app`, `channel` and `keepListening` are part of the package. Import what you need in your Node.js project:
+
+**CommonJS**
+
+```js
+const { app, channel } = require('nodejs-mobile-react-native-reborn/rn-bridge');
+```
+
+**ES modules**
+
+```js
+import { app, channel } from 'nodejs-mobile-react-native-reborn/rn-bridge';
+```
+
+There is nothing else to install, and you do not add anything to the `package.json` of the Node.js project. The bridge becomes part of the project when the app is built. TypeScript finds the types in the `node_modules` of your app, and also needs `@types/node`.
+
+If you write the Node.js side in TypeScript, in a folder of its own, install the package there for its types. That does not install React or React Native:
+
+```sh
+npm install --save-dev nodejs-mobile-react-native-reborn @types/node
+```
+
+Node.js uses CommonJS for `.js` files, unless the `package.json` of the Node.js project contains `"type": "module"`. The short name `rn-bridge` works as well: `require('rn-bridge')`.
+
+If the name `app` is already taken, for example by an Express app, choose another one:
+
+**CommonJS**
+
+```js
+const { app: phone, channel } = require('nodejs-mobile-react-native-reborn/rn-bridge');
+```
+
+**ES modules**
+
+```js
+import { app as phone, channel } from 'nodejs-mobile-react-native-reborn/rn-bridge';
+```
+
+## `channel` \{#channel}
+
+Has the methods of an [`EventEmitter`](https://nodejs.org/docs/latest-v26.x/api/events.html), except `emit`.
+
+| Method | Description |
+| - | - |
+| `on(event, listener)`, `once`, `off`, … | Listens to events from React Native |
+| `post(event, ...args)` | Sends an event to React Native |
+| `send(...args)` | Sends a `message` event to React Native |
+
+Worker threads can send events as well, but only the main thread receives them.
+
+## `app.datadir()` \{#datadir}
+
+Returns a directory for files that you want to keep. It is also the working directory. Do not store files in the project directory, because it is replaced when the app is updated.
+
+| | Android | iOS |
+| - | - | - |
+| `app.datadir()` | Files directory of the app | Documents directory of the app |
+| `os.tmpdir()` | Cache directory of the app | Temporary directory of the app |
+
+## `app.on('pause')` and `app.on('resume')` \{#pause}
+
+Report that the app leaves or enters the foreground. A `pause` listener receives a lock. On iOS, the app stays active until every listener has called `release()`, or until the time that iOS allows for this is over. On Android, `release()` has no effect:
+
+```js
+app.on('pause', (lock) => {
+  saveChanges().finally(() => lock.release());
+});
+app.on('resume', () => {
+  loadNews();
+});
+```
+
+## `keepListening(server)` \{#keep-listening}
+
+Use this if your project has a server. Otherwise, the server can stop answering on iOS:
+
+**When an iPhone is locked while your app is in the background, iOS takes the ports of the app away.** Node.js is not told. The server still looks fine, but it refuses every connection, and your app only sees failed requests. If the phone is not locked, the server keeps its port, even if the user spends some minutes in another app.
+
+```js
+const { keepListening } = require('nodejs-mobile-react-native-reborn/rn-bridge');
+
+const server = express().listen(3000, '127.0.0.1');
+keepListening(server);
+```
+
+Whenever the app comes back, this connects to the server. If that fails or takes longer than a second, it closes the server and opens it again with the same port and host. The server then emits `listening` once more, or `error` if that did not work. You do not have to close the server on `pause`.
+
+It works with the servers of `node:http`, `node:https`, `node:http2` and `node:net`, and with everything that is based on them, such as Express and Socket.IO. Connections that were open before, such as WebSockets, have to be made again.
+
+Send the next request when the `AppState` of React Native is `active` again. On an iPhone 15, that was 0.7 seconds after `resume`.
+
+:::tip Test this on an iPhone
+Open your app, go to the home screen, and lock the phone for at least a minute. Then unlock it, go back to your app and send a request. Going to the home screen without locking the phone is not enough.
+:::
+
+## Faster starts \{#compile-cache}
+
+Node.js keeps the compiled form of your scripts and packages in the cache directory of the app, and loads that at the next start. It writes it five seconds after the start, and again whenever the app goes to the background. There is nothing to set up.
+
+To turn it off, set [`NODE_DISABLE_COMPILE_CACHE`](https://nodejs-mobile-reborn.github.io/react-native/configuration.md#environment-variables-of-nodejs).
+
+## Slow code on iOS \{#slow-code}
+
+iOS does not allow apps to create machine code, so JavaScript is only interpreted there. Code that waits for the network or for files hardly notices it. Calculations in JavaScript take much longer: one hash of `bcryptjs` with cost 10 takes 1.2 seconds on an iPhone 15.
+
+- **Do not calculate while `main.js` loads.** Until that is done, Node.js receives no messages and answers no requests. Do it when the result is needed for the first time.
+- **Use what Node.js has built in.** It is not written in JavaScript. For passwords, there is [`crypto.scrypt()`](https://nodejs.org/docs/latest-v26.x/api/crypto.html#cryptoscryptpassword-salt-keylen-options-callback).
+- **Move long calculations to a worker thread.** They take just as long there, but Node.js keeps answering.
+
+[Debug and measure](https://nodejs-mobile-reborn.github.io/docs/guides/debug-and-measure.md) shows how to record a CPU profile, which names the functions that take long. In React Native, the file is in `Documents` of an iOS app: `--source Documents/start.cpuprofile`.
+
+
+
+---
+url: https://nodejs-mobile-reborn.github.io/react-native/native-packages.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# Packages with native code
+
+Install them like any other package. During the build, every native addon is either taken from a prebuilt file that the package contains for Android or iOS, or compiled from source. Compiled addons are cached, so only the first build takes longer.
+
+## What you need
+
+Compiling for Android works on macOS and Linux, compiling for iOS needs a Mac. Windows can only use prebuilt files.
+
+- Python 3 and `make`
+- Android: the NDK, which React Native already uses
+- iOS: Xcode
+
+Addons (`.node` files) that were built for your computer are never added to the app.
+
+## If a package does not compile
+
+Update it first. Old versions often do not support Node.js 26. If your project works without the addon, leave it out:
+
+```json title="package.json of the app"
+{
+  "nodejs-mobile": {
+    "skipAddons": ["package-name"]
+  }
+}
+```
+
+## Publish prebuilt files
+
+Every `.node` file that was built for Android or iOS is found, wherever it is in your `node_modules`. If you publish prebuilt files yourself, put them in `prebuilds/<platform>-<arch>/<name>.node`:
+
+| | Values |
+| - | - |
+| Platform | `android`, `ios` |
+| Architecture | `arm64`, `arm`, `x64` |
+| iOS simulators | `prebuilds/ios-arm64-simulator` |
+
+The files should use [Node-API](https://nodejs.org/docs/latest-v26.x/api/n-api.html), because files that use V8 directly only work with the version of Node.js they were built for.
+
+
+
+---
+url: https://nodejs-mobile-reborn.github.io/react-native/configuration.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# Configuration
+
+## Settings
+
+All settings are optional and belong in the `package.json` of your app:
+
+```json title="package.json"
+{
+  "nodejs-mobile": {
+    "projectDir": "nodejs-assets/nodejs-project",
+    "skipAddons": []
+  }
+}
+```
+
+| Setting | Description |
+| - | - |
+| `projectDir` | The Node.js project, relative to the `package.json` |
+| `skipAddons` | Names of packages that are not compiled |
+
+## Environment variables of the build
+
+| Variable | Description |
+| - | - |
+| `NODE_BINARY` | The Node.js executable of your computer |
+| `NODEJS_MOBILE_CACHE_DIR` | Where downloads are kept |
+| `NODEJS_MOBILE_MIRROR` | A URL to download all files from, instead of Maven Central, GitHub and nodejs.org |
+| `NODEJS_MOBILE_BUILD_NATIVE_MODULES` | `0` turns off compiling native addons |
+
+These are for your computer.
+
+## Environment variables of Node.js
+
+To set variables for the script on the phone, use the [`env` option of `start`](https://nodejs-mobile-reborn.github.io/react-native/api-react-native.md#start):
+
+```ts
+nodejs.start('main.js', { env: { NODE_DISABLE_COMPILE_CACHE: '1' } });
+```
+
+| Variable | Description |
+| - | - |
+| `NODE_DISABLE_COMPILE_CACHE` | `1` turns off the [cache for compiled code](https://nodejs-mobile-reborn.github.io/react-native/api-nodejs.md#compile-cache) |
+| `NODE_COMPILE_CACHE` | Another folder for that cache. The package sets it to the cache directory of the app |
+| `NODE_OPTIONS` | [Options of Node.js](https://nodejs-mobile-reborn.github.io/docs/api/environment.md#useful-options), such as a limit for the memory |
+
+The library has [more of them](https://nodejs-mobile-reborn.github.io/docs/api/environment.md#useful-variables).
+
+
+
+---
+url: https://nodejs-mobile-reborn.github.io/react-native/library-guides.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# Using the library guides
+
+The [docs of the library](https://nodejs-mobile-reborn.github.io/docs/index.md) also explain how Node.js behaves inside your React Native app, because it is the same Node.js. Only the functions around it have other names.
+
+## The names
+
+| In the library docs | In React Native |
+| - | - |
+| `require('nodejs-mobile-reborn')` | `require('nodejs-mobile-react-native-reborn/rn-bridge')` |
+| `app.on(channel, listener)` | `channel.on(event, listener)` |
+| `app.send(channel, message)` | `channel.post(event, ...args)` |
+| `NodeRuntime.start(context, 'main.js')` | `nodejs.start('main.js')` |
+| `NodeRuntime.on`, `NodeRuntime.send` | `nodejs.channel.addListener`, `nodejs.channel.post` |
+| `NodeRuntime.onExit` | `nodejs.addExitListener` |
+| `NodeRuntime.stop()` | Send an event, and call `process.exit()` in the script |
+| `Os.setenv(…)`, `setenv(…)` before the start | The `env` option of `nodejs.start` |
+| The Logcat tag `node` | The Logcat tag `NODEJS-MOBILE` |
+
+:::warning The module nodejs-mobile-reborn does not exist in React Native
+Use the bridge of the React Native package instead. It sends any JSON value, not only strings.
+:::
+
+## Guides that apply
+
+| Guide | In React Native |
+| - | - |
+| [What works differently](https://nodejs-mobile-reborn.github.io/docs/differences.md) | The same |
+| [TypeScript](https://nodejs-mobile-reborn.github.io/docs/guides/typescript.md) | The same steps. Mark the bridge as external: `--external:nodejs-mobile-react-native-reborn` |
+| [DNS](https://nodejs-mobile-reborn.github.io/docs/guides/dns.md) | The same |
+| [Languages](https://nodejs-mobile-reborn.github.io/docs/guides/languages.md) | The same. Send the language of the phone with `channel.post` |
+| [WebAssembly on iOS](https://nodejs-mobile-reborn.github.io/docs/guides/webassembly-on-ios.md) | The same |
+| [Debug and measure](https://nodejs-mobile-reborn.github.io/docs/guides/debug-and-measure.md) | Set `NODE_OPTIONS` with the `env` option. The working directory on iOS is `Documents` |
+| [Certificates and local networks](https://nodejs-mobile-reborn.github.io/docs/guides/certificates-and-local-networks.md) | Set `NODE_EXTRA_CA_CERTS` with the `env` option |
+| [A server and the background](https://nodejs-mobile-reborn.github.io/docs/guides/keep-a-server-working-after-the-app-was-in-the-background.md) | Call [`keepListening(server)`](https://nodejs-mobile-reborn.github.io/react-native/api-nodejs.md#keep-listening), nothing else |
+| [Examples](https://nodejs-mobile-reborn.github.io/docs/examples.md) | The same scripts with the other bridge |
+
+[Packages with native code](https://nodejs-mobile-reborn.github.io/react-native/native-packages.md) are simpler here than in the library: the build compiles them by itself.
+
+## An example
+
+The [database](https://nodejs-mobile-reborn.github.io/docs/examples.md#a-database) from the library docs, in React Native:
+
+```js title="nodejs-assets/nodejs-project/main.js"
+const { DatabaseSync } = require('node:sqlite');
+const { channel } = require('nodejs-mobile-react-native-reborn/rn-bridge');
+
+const database = new DatabaseSync('notes.db');
+database.exec('CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, text TEXT NOT NULL)');
+
+const insert = database.prepare('INSERT INTO notes (text) VALUES (?)');
+const newest = database.prepare('SELECT id, text FROM notes ORDER BY id DESC LIMIT 50');
+
+channel.on('add-note', (text) => {
+  insert.run(text);
+  channel.post('notes', newest.all());
+});
+```
+
+```tsx title="App.tsx"
+useEffect(() => {
+  const subscription = nodejs.channel.addListener('notes', setNotes);
+  nodejs.start('main.js').catch(console.error);
+  nodejs.channel.post('add-note', 'Buy milk');
+  return () => subscription.remove();
+}, []);
+```
+
+
+
+---
+url: https://nodejs-mobile-reborn.github.io/react-native/upgrading.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# Upgrading from nodejs-mobile-react-native
+
+The JavaScript API is the same, so most apps only need a new package name, a rebuild and a check of their native
+addons. Node.js goes from version 18 to version 26.
+
+## Before you start
+
+Your app needs:
+
+- React Native 0.76 or newer with the New Architecture. The old architecture is not supported.
+- iOS 16.5 or newer. See [how to set it](https://nodejs-mobile-reborn.github.io/react-native/installation.md#minimum-version-of-ios).
+- A Mac with Apple silicon if you use the iOS simulator. Simulators on Intel Macs are not supported.
+- Android devices or emulators with `arm64-v8a`, `armeabi-v7a` or `x86_64`. The 32-bit `x86` architecture is not
+  supported.
+
+If you still use an older React Native version, upgrade React Native first and this package afterwards.
+
+## Steps
+
+### 1. Replace the package
+
+```sh
+npm uninstall nodejs-mobile-react-native
+npm install nodejs-mobile-react-native-reborn
+```
+
+Your project stays in `nodejs-assets/nodejs-project`. If your app only has the `sample-main.js` and
+`sample-package.json` files of the old package, you can delete the directory and create a new example with
+`npx nodejs-mobile-react-native-reborn init`.
+
+### 2. Change the imports in React Native
+
+```diff
+-import nodejs from 'nodejs-mobile-react-native';
++import nodejs from 'nodejs-mobile-react-native-reborn';
+```
+
+On the Node.js side, `require('rn-bridge')` still works, so nothing has to change there. The same `app` and `channel` are
+also available from `nodejs-mobile-react-native-reborn/rn-bridge`.
+
+### 3. Remove workarounds
+
+These are no longer needed:
+
+- Your own changes to `build.gradle`, the `Podfile` or the Xcode project that were only there for the old package
+- Patches for the old package, for example from `patch-package`
+- `ANDROID_NDK_HOME`. The build uses the NDK version of your app
+- `nodejs-mobile-gyp`, and a second, older Node.js version for building native modules
+- The entries for `nodejs-assets`, `android` and `ios` in the block list of `metro.config.js`
+
+### 4. Reinstall the packages of the Node.js project
+
+Native addons that were built for Node.js 18 may not work with Node.js 26, so start clean:
+
+```sh
+cd nodejs-assets/nodejs-project
+rm -rf node_modules
+npm install
+```
+
+### 5. Rebuild the app
+
+```sh
+cd ios && pod install && cd ..
+cd android && ./gradlew clean && cd ..
+```
+
+If your app uses Swift Package Manager, run `npx react-native spm` in the `ios` directory instead of `pod install`. This
+needs React Native 0.89 or newer.
+
+Then build the app as usual. The Node.js library is downloaded on the way.
+
+## What is different
+
+### Starting Node.js
+
+| | Before | Now |
+| - | - | - |
+| Return value of `start`, `startWithArgs` and `startWithScript` | Nothing | A promise |
+| The script does not exist | React Native is not told about it | The promise is rejected |
+| Arguments with spaces | Not possible | `start('main.js', { args: ['with space'] })` |
+| Environment variables | Not possible | `start('main.js', { env: { NAME: 'value' } })` |
+
+Existing calls keep working. Add a `catch` to see errors:
+
+```js
+nodejs.start('main.js').catch(console.error);
+```
+
+### When Node.js ends
+
+An uncaught exception or `process.exit()` in Node.js no longer closes the app. Use `addExitListener` to find out about
+it:
+
+```js
+nodejs.addExitListener((code) =>
+  console.warn(`Node.js ended with code ${code}`)
+);
+```
+
+If your code used `process.exit()` to close the app, it needs another way to do that.
+
+### Channel
+
+- `BigInt` values can be sent.
+- `addListener` returns a subscription with a `remove()` method. `removeListener` still works.
+- `nodejs.channel` is no longer based on the internal `EventEmitter` of React Native. It has `addListener`, `on`,
+  `once`, `removeListener`, `off`, `removeAllListeners` and `listenerCount`.
+- Worker threads can send events to React Native.
+
+### Where files are stored
+
+`app.datadir()` returns the same directory as before, so files that your app has stored there are still available after
+the update.
+
+On Android, the project itself is now unpacked to another directory, which is not part of backups. Directories that the
+old package created (`nodejs-project`, `nodejs-builtin_modules` and `nodejs-project-trash` in the files directory of the
+app) are deleted when the new version starts for the first time. The old package also replaced its project directory with
+every update, so files stored inside it were already temporary. Use `__dirname` to find files of your project instead of
+a fixed path.
+
+The working directory is now `app.datadir()`. Relative paths like `fs.readFileSync('./config.json')` do not point to
+your project. Use `path.join(__dirname, 'config.json')`.
+
+### Native addons
+
+- Addons are compiled with the regular `node-gyp` and the Node.js version of your computer.
+- Every package is handled separately. A package with a prebuilt file no longer turns off compiling for the others.
+- Your `node_modules` are not changed by the build anymore.
+- Compiled addons are cached and only compiled again when they change.
+- `nodejs-assets/BUILD_NATIVE_MODULES.txt` with the content `0` still turns off compiling. With `1`, it has no effect,
+  because addons are detected automatically. To leave out single packages, use `skipAddons`:
+
+```json
+{
+  "nodejs-mobile": {
+    "skipAddons": ["package-name"]
+  }
+}
+```
+
+- Prebuilt files for iOS simulators on Macs with Apple silicon belong in `prebuilds/ios-arm64-simulator`. Files in
+  `prebuilds/ios-x64` and `prebuilds/android-ia32` are ignored.
+- On iOS, addons are added to the app as signed frameworks and other binaries are left out, as the App Store requires.
+
+If an addon does not compile, update it first. Old versions often do not support Node.js 26.
+
+### Node.js 26
+
+Your code and your packages now run on Node.js 26 instead of 18. The release notes of
+[Node.js 20](https://nodejs.org/en/blog/announcements/v20-release-announce),
+[Node.js 22](https://nodejs.org/en/blog/announcements/v22-release-announce),
+[Node.js 24](https://nodejs.org/en/blog/release/v24.0.0) and
+[Node.js 26](https://nodejs.org/en/blog/release/v26.0.0) list what was added and removed. If a package fails, look for
+a newer version of it first.
+
+## Reported problems of the old package
+
+| Problem | Now |
+| - | - |
+| Google Play requires support for 16 KB memory pages (#94) | All libraries are aligned to 16 KB |
+| No Node.js 20 or newer (#90, #97) | Node.js 26 |
+| Build errors with new Gradle versions (#95) and the New Architecture (#12, #78, #88) | Built for current Gradle versions and the New Architecture |
+| `Cannot read property 'default' of undefined` and other emitter errors (#17, #18, #71, #84) | No internal modules of React Native are used |
+| `BigInt` cannot be sent (#98) | Supported |
+| `ERR_NO_ICU` (#86) | ICU is always included |
+| Works in development but not in release builds (#89, #91) | The project is packaged in one archive, so no files get lost |
+| App Store rejects the app because of binaries (#21) | Loose binaries are left out, addons are frameworks |
+| Native modules are compiled in every build (#45) | Compiled addons are cached |
+| Native modules are not found or not built (#19, #42, #57) | New detection per package, including `node-gyp-build` |
+| Native builds need an old Node.js version (#62, #74, #75, #87) | Any supported Node.js version of your computer works |
+| Monorepos (#16) | The location of `node_modules` does not matter |
+| No simulator on Macs with Apple silicon (#10) | Supported |
+
+Two requests remain impossible: Node.js cannot start other programs such as `ffmpeg` (#31), because Android and iOS do
+not allow it, and the Node.js project cannot use React Native packages (#32).
+
+
+
+---
+url: https://nodejs-mobile-reborn.github.io/react-native/limitations.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# Limitations
+
+- Node.js cannot be restarted without restarting the app process.
+- `child_process` cannot start Node.js again or run programs that packages bring along. iOS does not allow apps to start other programs, and Android does not allow it for files in the storage of the app. Use worker threads instead.
+- iOS does not allow apps to create machine code, so JavaScript is only interpreted there. CPU-intensive code is [slower than on Android](https://nodejs-mobile-reborn.github.io/react-native/api-nodejs.md#slow-code), and [WebAssembly](https://nodejs-mobile-reborn.github.io/docs/guides/webassembly-on-ios.md) runs through a much slower JavaScript implementation.
+- Node.js does not run `.ts` files. [Compile them to JavaScript](https://nodejs-mobile-reborn.github.io/docs/guides/typescript.md) before you build the app.
+- `dns.resolve()` and similar functions read the DNS servers of the phone [only once](https://nodejs-mobile-reborn.github.io/docs/guides/dns.md). `fetch`, `http` and `dns.lookup()` are not affected.
+- `Intl` knows [16 languages](https://nodejs-mobile-reborn.github.io/docs/guides/languages.md) with all their regions, and uses English for others.
+- The Node.js project cannot use React Native packages, and the React Native side cannot use built-in Node.js modules.
+- iOS simulators on Intel Macs and Android emulators with the `x86` architecture are not supported.
+- Android release builds block unencrypted HTTP by default. This also affects `fetch('http://localhost:…')` from React Native to a server in your Node.js project. The channel is not affected.
+
+[What works differently](https://nodejs-mobile-reborn.github.io/docs/differences.md) compares Node.js on both systems with Node.js on a computer.
+
+## App size
+
+Node.js takes up 55 to 62 MB on the device. The download of the app grows by 20 to 23 MB. On Android, publish an App Bundle, so that every user only gets the architecture of their device.
+
+
+
+---
+url: https://nodejs-mobile-reborn.github.io/react-native/troubleshooting.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# Troubleshooting
+
+## The native module was not found
+
+Rebuild the app after installing the package. For iOS, run `pod install` or `npx react-native spm` first. The New Architecture has to be enabled. Expo Go does not work, use a development build.
+
+## The app was built without a Node.js project
+
+Run `npx nodejs-mobile-react-native-reborn init`, or check [`projectDir`](https://nodejs-mobile-reborn.github.io/react-native/configuration.md).
+
+## CocoaPods: a higher minimum deployment target is required
+
+Set the [minimum version of iOS](https://nodejs-mobile-reborn.github.io/react-native/installation.md#minimum-version-of-ios) to 16.5.
+
+## Node.js was not found while building with Xcode
+
+Xcode does not know the `PATH` of your terminal. Run this in the `ios` directory:
+
+```sh
+echo "export NODE_BINARY=$(command -v node)" > .xcode.env.local
+```
+
+## A native addon does not compile
+
+See [Packages with native code](https://nodejs-mobile-reborn.github.io/react-native/native-packages.md#if-a-package-does-not-compile).
+
+## On iOS, the server refuses connections after the phone was locked
+
+iOS has taken its port away. Call [`keepListening(server)`](https://nodejs-mobile-reborn.github.io/react-native/api-nodejs.md#keep-listening).
+
+## The app is slow after the start on iOS
+
+JavaScript is only interpreted there. [Slow code on iOS](https://nodejs-mobile-reborn.github.io/react-native/api-nodejs.md#slow-code) says what to avoid, and how to find it.
+
+## Where is the output of `console.log`?
+
+On Android in logcat: `adb logcat -s NODEJS-MOBILE`. On iOS in the console of Xcode.
+
+## The download of Node.js fails
+
+The first build needs a connection to Maven Central or GitHub, and to nodejs.org. In a network without one of them, put the files on a server of your own and name it in [`NODEJS_MOBILE_MIRROR`](https://nodejs-mobile-reborn.github.io/react-native/configuration.md).
+
+## Something else
+
+The [troubleshooting page of the library](https://nodejs-mobile-reborn.github.io/docs/troubleshooting.md) covers problems in the script. Or open an [issue on GitHub](https://github.com/unofficialmohit/nodejs-mobile-react-native-reborn/issues).
+
+
+
+---
+url: https://nodejs-mobile-reborn.github.io/docs/changelog.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# Changelog
+
+What changed in the library for Android and iOS, and in the [React Native package](https://nodejs-mobile-reborn.github.io/react-native/index.md). From 1.5.0 on, both have the same version.
+
+## 1.1.0 (2027-01-02)
+
+- **A quarter smaller.** On arm64 phones Node.js takes up 61 instead of 80 MB on Android, and 55 instead of 75 MB on iOS. Compressed, as in the download of an app, it is 23 instead of 28 MB, and 20 instead of 26 MB. It starts about 5% faster on a Galaxy S24, and uses less memory.
+- **`.ts` files no longer run as they are.** [Compile them](https://nodejs-mobile-reborn.github.io/docs/guides/typescript.md) before you build the app.
+- `Intl.DisplayNames` has the names of countries, languages, scripts and currencies in all [16 languages](https://nodejs-mobile-reborn.github.io/docs/guides/languages.md). Before, it only gave back the codes.
+- The library exports only Node-API, libuv, and the public functions of V8 and Node.js. [Packages with native code](https://nodejs-mobile-reborn.github.io/docs/guides/packages-with-native-code.md) that used the OpenSSL, SQLite or zlib inside it have to bring their own.
+- For crash reports of iOS, each release has the file `ios-symbols-<version>.zip`. [Guides](https://nodejs-mobile-reborn.github.io/docs/guides/debug-and-measure.md) says what to do with it.
+
+## 1.0.1 (2026-12-31)
+
+- **Android apps get the library from Maven Central**, with one line in `build.gradle.kts`. Before, they needed a repository of their own in the settings of Gradle. You can still [take it from GitHub](https://nodejs-mobile-reborn.github.io/docs/guides/android-without-maven-central.md).
+- The library itself is the same as in 1.0.0.
+
+## 1.0.0 (2026-12-30)
+
+The first release, with Node.js 26.
+
+- Runs your script and its npm packages inside an app, on a thread of its own. Needs Android 7.0 or iOS 16.5, or newer.
+- The script and the app send each other messages, with `on`, `off` and `send` in JavaScript, and `NodeRuntime` in Kotlin, Java and Swift.
+- The app keeps running when Node.js ends, also after `process.exit()` or an uncaught error. `onExit` tells it the exit code.
+- For iOS, the library comes with the Swift Package Manager or CocoaPods, and brings its own privacy manifest for the App Store.
+- [Packages with native code](https://nodejs-mobile-reborn.github.io/docs/guides/packages-with-native-code.md) work after you have compiled them for the phone.
+- `Intl` knows [16 languages](https://nodejs-mobile-reborn.github.io/docs/guides/languages.md) with all their regions.
+- [WebAssembly on iOS](https://nodejs-mobile-reborn.github.io/docs/guides/webassembly-on-ios.md) runs through a replacement in JavaScript, with limits.
+- New LTS versions of Node.js are built, tested and released automatically.
+
+## React Native package before 1.5.0
+
+It had versions of its own then.
+
+### React Native package 0.4.0
+
+- New function [`keepListening(server)`](https://nodejs-mobile-reborn.github.io/react-native/api-nodejs.md#keep-listening) for the Node.js project. When an iPhone is locked
+  while the app is in the background, iOS takes the ports of the app away, and the server refuses every connection from
+  then on. This opens it again when the app comes back
+- The README explains how to find [slow code on iOS](https://nodejs-mobile-reborn.github.io/react-native/api-nodejs.md#slow-code) with a CPU profile
+
+### React Native package 0.3.0
+
+- `dns.resolve()`, `dns.resolveMx()` and the similar functions work on Android. They failed with `ECONNREFUSED`, because
+  Node.js did not know the DNS servers of the phone. This adds the permission `ACCESS_NETWORK_STATE`, which does not ask
+  the user anything
+- **Node.js no longer runs `.ts` files**, which saves 3 MB. Compile them to JavaScript before you build the app, as the
+  [guide](https://nodejs-mobile-reborn.github.io/docs/guides/typescript.md) shows
+- Node.js takes up a quarter less space on the device: 61 instead of 80 MB on Android (`arm64-v8a`)
+  and 55 instead of 75 MB on iOS. The download of the app gets 5 to 6 MB smaller
+- `Intl.DisplayNames` has the names of countries, languages, scripts and currencies in all 16 languages
+- Native addons can only use Node-API, libuv and the public functions of V8 and Node.js. Functions of other libraries
+  inside Node.js, such as OpenSSL and zlib, are no longer visible to them
+- Releases of the library have symbols for crash reports
+  [of iOS](https://nodejs-mobile-reborn.github.io/docs/guides/debug-and-measure.md) too
+- Faster starts: Node.js now keeps [compiled code](https://nodejs-mobile-reborn.github.io/react-native/api-nodejs.md#compile-cache) for the next start. Until now it only did so
+  when it ended, which hardly ever happens on a phone. Loading Express and socket.io takes 70 instead of 84 ms on a
+  Galaxy S24
+- `react` and `react-native` are optional peer dependencies. A server project that installs this package for the types of
+  the bridge gets no warnings about them, and npm does not install them there
+- Node.js 26.15.1, from nodejs-mobile-reborn 1.1.0
+
+### React Native package 0.2.0
+
+- Node.js 26.15.1 instead of 24.24.0, from
+  [nodejs-mobile-reborn](https://github.com/unofficialmohit/nodejs-mobile-reborn) instead of digidem/nodejs-mobile
+- **iOS 16.5 or newer is required**, because Node.js 26 needs it. The README explains
+  [how to set it](https://nodejs-mobile-reborn.github.io/react-native/installation.md#minimum-version-of-ios)
+- `Intl` knows 16 languages instead of only English
+- There is no `lite` flavor anymore. Apps that have it in their `package.json` get the full Node.js and a warning
+- The library for Android is downloaded from Maven Central, or from GitHub if that does not work
+- `NODEJS_MOBILE_MIRROR` also needs the archive with the headers of Node.js
+
+### React Native package 0.1.2
+
+- In the Node.js project, `app` and `channel` can also be imported from `nodejs-mobile-react-native-reborn/rn-bridge`
+- Corrections in the README and in the description of the `args` option
+
+### React Native package 0.1.1
+
+- No changes to the library. First release that is published from GitHub.
+
+### React Native package 0.1.0
+
+First release.
+
+- Node.js 24.24.0 for Android (`arm64-v8a`, `armeabi-v7a`, `x86_64`) and iOS (devices and arm64 simulators)
+- TurboModule for the New Architecture, React Native 0.76 and newer
+- API of `nodejs-mobile-react-native`, plus `args` and `env` options, `isRunning`, `addExitListener`, `once` and `BigInt`
+  support
+- The app keeps running when Node.js ends
+- Native addons are compiled or taken from prebuilt files during the build of the app
+- `full` and `lite` flavors of Node.js
+- CocoaPods and, with React Native 0.89 or newer, Swift Package Manager
+- Support for 16 KB memory pages on Android
+
+
+
+---
+url: https://nodejs-mobile-reborn.github.io/index.md
+---
+
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# Node.js inside your mobile app
+
+> Your script runs on its own thread in an Android, iOS or React Native app, with npm packages, fetch, SQLite and worker threads.
+
+[Get started](/docs/quick-start) | [React Native](/react-native/)
+
+## Features
+
+- [message **Messages both ways**](/docs/api/javascript): The app and the script send text on named channels. A message waits until the script is ready for it.
+- [box **Packages from npm**](/docs/project): Plain JavaScript packages work as they are. Packages with native code can be compiled for the phone.
+- [reload **Follows Node.js LTS**](/docs/versions): New LTS versions are picked up, built and released by themselves, as a new version of the library.
+- [shield **Tested before release**](/docs/internals/how-it-works): Over 100 tests in an app, and more than 7,500 tests of Node.js itself, in an emulator and a simulator.
+- [download **Nothing to compile**](/docs/quick-start): Ready for Gradle, Swift Package Manager and CocoaPods. In React Native, one npm package does both platforms.
+- [smartphone **The app goes on**](/docs/guides/stop-nodejs): process.exit() and uncaught errors stop Node.js. Your app keeps running and gets the exit code.
+
+

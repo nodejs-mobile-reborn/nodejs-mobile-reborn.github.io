@@ -1,0 +1,81 @@
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# Usage
+
+## The Node.js side
+
+It is a regular Node.js project in `nodejs-assets/nodejs-project`:
+
+```js title="nodejs-assets/nodejs-project/main.js"
+const { channel } = require('nodejs-mobile-react-native-reborn/rn-bridge');
+
+channel.on('message', (message) => {
+  channel.send(`Node.js ${process.version} received: ${message}`);
+});
+```
+
+## The React Native side
+
+Start it and listen for messages:
+
+```tsx title="App.tsx"
+import { useEffect, useState } from 'react';
+import { Button, Text, View } from 'react-native';
+import nodejs from 'nodejs-mobile-react-native-reborn';
+
+export default function App() {
+  const [reply, setReply] = useState('');
+
+  useEffect(() => {
+    const subscription = nodejs.channel.addListener('message', setReply);
+    nodejs.start('main.js').catch(console.error);
+    return () => subscription.remove();
+  }, []);
+
+  return (
+    <View>
+      <Button title="Send" onPress={() => nodejs.channel.send('Hello')} />
+      <Text>{reply}</Text>
+    </View>
+  );
+}
+```
+
+Calling `start` again while Node.js is running does nothing, so this is safe when the component is mounted twice or JavaScript is reloaded.
+
+## Events with names
+
+`send` and the `message` event are enough for a start. With `post` you can name your own events, and pass several values:
+
+```js title="main.js"
+channel.on('add', (a, b) => {
+  channel.post('sum', { a, b, result: a + b });
+});
+```
+
+```ts title="App.tsx"
+nodejs.channel.addListener('sum', ({ result }) => console.log(result));
+nodejs.channel.post('add', 2, 3);
+```
+
+Unlike in the native library, messages do not have to be strings. Anything that JSON supports works, plus `BigInt`.
+
+## npm packages
+
+Install them in the Node.js project, not in the app:
+
+```sh
+cd nodejs-assets/nodejs-project
+npm install express
+```
+
+[Packages with native code](https://nodejs-mobile-reborn.github.io/react-native/native-packages.md) work too.
+
+## Change the script
+
+The project becomes part of the app when the app is built, so rebuild the app after changing it. Fast Refresh and reloading JavaScript only affect the React Native side. Node.js keeps running during a reload.
+
+## Where the output goes
+
+- Android: `adb logcat -s NODEJS-MOBILE`
+- iOS: the console of Xcode

@@ -1,0 +1,114 @@
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# API in Node.js
+
+`app`, `channel` and `keepListening` are part of the package. Import what you need in your Node.js project:
+
+**CommonJS**
+
+```js
+const { app, channel } = require('nodejs-mobile-react-native-reborn/rn-bridge');
+```
+
+**ES modules**
+
+```js
+import { app, channel } from 'nodejs-mobile-react-native-reborn/rn-bridge';
+```
+
+There is nothing else to install, and you do not add anything to the `package.json` of the Node.js project. The bridge becomes part of the project when the app is built. TypeScript finds the types in the `node_modules` of your app, and also needs `@types/node`.
+
+If you write the Node.js side in TypeScript, in a folder of its own, install the package there for its types. That does not install React or React Native:
+
+```sh
+npm install --save-dev nodejs-mobile-react-native-reborn @types/node
+```
+
+Node.js uses CommonJS for `.js` files, unless the `package.json` of the Node.js project contains `"type": "module"`. The short name `rn-bridge` works as well: `require('rn-bridge')`.
+
+If the name `app` is already taken, for example by an Express app, choose another one:
+
+**CommonJS**
+
+```js
+const { app: phone, channel } = require('nodejs-mobile-react-native-reborn/rn-bridge');
+```
+
+**ES modules**
+
+```js
+import { app as phone, channel } from 'nodejs-mobile-react-native-reborn/rn-bridge';
+```
+
+## `channel` \{#channel}
+
+Has the methods of an [`EventEmitter`](https://nodejs.org/docs/latest-v26.x/api/events.html), except `emit`.
+
+| Method | Description |
+| - | - |
+| `on(event, listener)`, `once`, `off`, … | Listens to events from React Native |
+| `post(event, ...args)` | Sends an event to React Native |
+| `send(...args)` | Sends a `message` event to React Native |
+
+Worker threads can send events as well, but only the main thread receives them.
+
+## `app.datadir()` \{#datadir}
+
+Returns a directory for files that you want to keep. It is also the working directory. Do not store files in the project directory, because it is replaced when the app is updated.
+
+| | Android | iOS |
+| - | - | - |
+| `app.datadir()` | Files directory of the app | Documents directory of the app |
+| `os.tmpdir()` | Cache directory of the app | Temporary directory of the app |
+
+## `app.on('pause')` and `app.on('resume')` \{#pause}
+
+Report that the app leaves or enters the foreground. A `pause` listener receives a lock. On iOS, the app stays active until every listener has called `release()`, or until the time that iOS allows for this is over. On Android, `release()` has no effect:
+
+```js
+app.on('pause', (lock) => {
+  saveChanges().finally(() => lock.release());
+});
+app.on('resume', () => {
+  loadNews();
+});
+```
+
+## `keepListening(server)` \{#keep-listening}
+
+Use this if your project has a server. Otherwise, the server can stop answering on iOS:
+
+**When an iPhone is locked while your app is in the background, iOS takes the ports of the app away.** Node.js is not told. The server still looks fine, but it refuses every connection, and your app only sees failed requests. If the phone is not locked, the server keeps its port, even if the user spends some minutes in another app.
+
+```js
+const { keepListening } = require('nodejs-mobile-react-native-reborn/rn-bridge');
+
+const server = express().listen(3000, '127.0.0.1');
+keepListening(server);
+```
+
+Whenever the app comes back, this connects to the server. If that fails or takes longer than a second, it closes the server and opens it again with the same port and host. The server then emits `listening` once more, or `error` if that did not work. You do not have to close the server on `pause`.
+
+It works with the servers of `node:http`, `node:https`, `node:http2` and `node:net`, and with everything that is based on them, such as Express and Socket.IO. Connections that were open before, such as WebSockets, have to be made again.
+
+Send the next request when the `AppState` of React Native is `active` again. On an iPhone 15, that was 0.7 seconds after `resume`.
+
+:::tip Test this on an iPhone
+Open your app, go to the home screen, and lock the phone for at least a minute. Then unlock it, go back to your app and send a request. Going to the home screen without locking the phone is not enough.
+:::
+
+## Faster starts \{#compile-cache}
+
+Node.js keeps the compiled form of your scripts and packages in the cache directory of the app, and loads that at the next start. It writes it five seconds after the start, and again whenever the app goes to the background. There is nothing to set up.
+
+To turn it off, set [`NODE_DISABLE_COMPILE_CACHE`](https://nodejs-mobile-reborn.github.io/react-native/configuration.md#environment-variables-of-nodejs).
+
+## Slow code on iOS \{#slow-code}
+
+iOS does not allow apps to create machine code, so JavaScript is only interpreted there. Code that waits for the network or for files hardly notices it. Calculations in JavaScript take much longer: one hash of `bcryptjs` with cost 10 takes 1.2 seconds on an iPhone 15.
+
+- **Do not calculate while `main.js` loads.** Until that is done, Node.js receives no messages and answers no requests. Do it when the result is needed for the first time.
+- **Use what Node.js has built in.** It is not written in JavaScript. For passwords, there is [`crypto.scrypt()`](https://nodejs.org/docs/latest-v26.x/api/crypto.html#cryptoscryptpassword-salt-keylen-options-callback).
+- **Move long calculations to a worker thread.** They take just as long there, but Node.js keeps answering.
+
+[Debug and measure](https://nodejs-mobile-reborn.github.io/docs/guides/debug-and-measure.md) shows how to record a CPU profile, which names the functions that take long. In React Native, the file is in `Documents` of an iOS app: `--source Documents/start.cpuprofile`.

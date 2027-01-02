@@ -1,0 +1,63 @@
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# Troubleshooting
+
+Look at the output of Node.js first. It names most mistakes:
+
+- Android: `adb logcat -s node NodeRuntime`
+- iOS: the console in Xcode
+
+And listen for the end of Node.js, so that you notice when it stops:
+
+```kotlin
+NodeRuntime.onExit { code -> Log.w("MyApp", "Node.js ended with code $code") }
+```
+
+## Node.js does not start
+
+**`The app has no assets/nodejs-project`** in Logcat, and the exit code `-1`. The folder is not in the app. It has to be at `app/src/main/assets/nodejs-project`.
+
+**`scriptNotFound` on iOS.** The folder is not in the app, or it was added as a group, which loses its structure. Remove it in Xcode and add it again as a folder reference. Its icon is blue then.
+
+**`Cannot find module`.** Either `npm install` was not run in `nodejs-project`, or Android left the files out. Check `ignoreAssetsPattern` in [the Gradle file](https://nodejs-mobile-reborn.github.io/docs/android.md#install): without it, folders that start with `_` are missing.
+
+**`Node.js can only start once per process`** or `alreadyStarted`. Start it in `Application.onCreate` or when the app starts, not in an activity or a view.
+
+## Messages do not arrive
+
+- Add the listeners in the app **before** `start`. Messages that nobody listens for are dropped.
+- Both sides have to use exactly the same channel name.
+- Messages are strings. `app.send('data', { a: 1 })` throws a `TypeError`. Use `JSON.stringify`.
+- If `NodeRuntime.send` returns `false`, Node.js has stopped. The output says why.
+
+## Node.js stops by itself
+
+A script ends when it has nothing left to do, as on a computer. A listener, a server or a timer keeps it running. If the exit code is not `0`, there was an error, and the output names it.
+
+## A package does not load
+
+**`.node` file, `dlopen failed`, `invalid ELF header`, `mach-o file`.** The package has native code that was compiled for your computer. It has to be [compiled for the phone](https://nodejs-mobile-reborn.github.io/docs/guides/packages-with-native-code.md).
+
+**`ERR_UNKNOWN_FILE_EXTENSION` for a `.ts` file, or a `SyntaxError` at a type.** Node.js on the phone does not run TypeScript. [Compile it first](https://nodejs-mobile-reborn.github.io/docs/guides/typescript.md).
+
+**`cannot locate symbol` or `symbol not found` for a function of OpenSSL, SQLite or zlib.** The library [does not export them](https://nodejs-mobile-reborn.github.io/docs/guides/packages-with-native-code.md). The package has to bring its own.
+
+**`WebAssembly` errors on iOS.** Some features are [not supported there](https://nodejs-mobile-reborn.github.io/docs/guides/webassembly-on-ios.md).
+
+## The app does not build
+
+**`Undefined symbols for architecture x86_64`.** Xcode builds for simulators on Intel processors, which the library does not support. Add `x86_64` for the simulator under **Build Settings > Excluded Architectures**.
+
+**The iOS deployment target is too low.** Node.js needs iOS 16.5. Raise it in the target, and in the `Podfile` if you use CocoaPods.
+
+**Gradle does not find the library.** Check that `settings.gradle.kts` has `mavenCentral()`, and that the version exists in the [changelog](https://nodejs-mobile-reborn.github.io/docs/changelog.md).
+
+## The server does not answer
+
+**After the phone was locked, on iOS.** If the app was in the background, the system has taken its port away. [Listen again](https://nodejs-mobile-reborn.github.io/docs/guides/keep-a-server-working-after-the-app-was-in-the-background.md).
+
+**`CLEARTEXT communication not permitted` on Android.** Allow HTTP for `127.0.0.1`, see [the example](https://nodejs-mobile-reborn.github.io/docs/examples.md#a-server-on-the-phone).
+
+## Ask for help
+
+Open an [issue on GitHub](https://github.com/unofficialmohit/nodejs-mobile-reborn/issues) with the version of the library, the phone and its system, and the output.

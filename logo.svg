@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="a" gradientUnits="userSpaceOnUse" x1="220" y1="60" x2="90" y2="240">
+      <stop stop-color="#8ccf66"/>
+      <stop offset="1" stop-color="#34853b"/>
+    </linearGradient>
+    <linearGradient id="b" gradientUnits="userSpaceOnUse" x1="36" y1="196" x2="166" y2="16">
+      <stop stop-color="#8ccf66"/>
+      <stop offset="1" stop-color="#34853b"/>
+    </linearGradient>
+    <linearGradient id="c" gradientUnits="userSpaceOnUse" x1="100" y1="60" x2="156" y2="196">
+      <stop stop-color="#4f9d45"/>
+      <stop offset="1" stop-color="#34853b"/>
+    </linearGradient>
+  </defs>
+  <g fill="none" stroke-width="25" stroke-linecap="round">
+    <path stroke="url(#a)" d="M196.6 53.1L201.2 55.7Q227.2 70.7 227.2 100.7L227.2 155.2Q227.2 185.2 201.2 200.2L154 227.5Q128 242.5 102 227.5L97.5 224.9"/>
+    <path stroke="url(#b)" d="M59.4 202.9L54.8 200.3Q28.8 185.3 28.8 155.3L28.8 100.7Q28.8 70.7 54.8 55.7L102 28.5Q128 13.5 154 28.5L158.5 31.1"/>
+  </g>
+  <path fill="url(#c)" fill-rule="evenodd" d="M109 62H147Q167 62 167 82V174Q167 194 147 194H109Q89 194 89 174V82Q89 62 109 62ZM118.5 75H137.5A4.5 4.5 0 0 1 137.5 84H118.5A4.5 4.5 0 0 1 118.5 75Z"/>
+</svg>

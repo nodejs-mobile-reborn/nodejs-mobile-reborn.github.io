@@ -1,0 +1,47 @@
+> For AI agents: the complete documentation index is available at https://nodejs-mobile-reborn.github.io/llms.txt, the full documentation bundle is available at https://nodejs-mobile-reborn.github.io/llms-full.txt.
+
+# What works differently
+
+Nearly everything works as on a computer. This page lists what does not.
+
+| | Android | iOS |
+| - | - | - |
+| JavaScript | With the JIT compiler | Without it, so heavy computation is much slower |
+| WebAssembly | Yes | Through a [replacement in JavaScript](https://nodejs-mobile-reborn.github.io/docs/guides/webassembly-on-ios.md), slow and with limits |
+| Worker threads | Yes | Yes |
+| SQLite, `node:sqlite` | Yes | Yes |
+| Running `.ts` files | No, [compile them first](https://nodejs-mobile-reborn.github.io/docs/guides/typescript.md) | No, compile them first |
+| Packages with native code | [Compiled for Android](https://nodejs-mobile-reborn.github.io/docs/guides/packages-with-native-code.md) | Compiled for iOS, as a framework in the app |
+| `child_process.fork`, `cluster` | No | No |
+| `child_process.exec`, `spawn` | Only programs of the system | No |
+| Local time | The time zone of the phone, `TZ` has no effect | The time zone of the phone |
+
+## The life of Node.js
+
+- **Node.js can start once per process.** `NodeRuntime.stop()`, `process.exit()` and uncaught errors stop it and leave the app running. To run a script again, the app has to restart.
+- **The system decides about the background.** It pauses or ends your app, and Node.js with it. On iOS, a server has to [listen again](https://nodejs-mobile-reborn.github.io/docs/guides/keep-a-server-working-after-the-app-was-in-the-background.md) afterwards.
+- **Messages need a listener.** A message to the app that nobody listens for is dropped. A message to the script waits.
+
+## Files
+
+- The script starts in a folder where it can write, `process.cwd()`. Keep your data there.
+- The folder with the script is read-only on iOS and is replaced by app updates on Android. Read its files through `__dirname`.
+
+## No other programs
+
+There is no `node` program on the phone, so `child_process.fork` and `cluster` have nothing to start. Use `worker_threads`, which run in the same process. iOS does not let an app start any program.
+
+## Languages and text
+
+- `Intl` knows [16 languages](https://nodejs-mobile-reborn.github.io/docs/guides/languages.md) with all their regions. Others give English until you add their data.
+- Node.js does not know which language the phone is set to. Send it to the script.
+- `TextDecoder` does not know the older Asian encodings, such as `shift_jis`. The npm package `iconv-lite` does.
+
+## Network
+
+- `dns.resolve()` reads the DNS servers of the phone [only once](https://nodejs-mobile-reborn.github.io/docs/guides/dns.md). `fetch`, `http` and `dns.lookup()` are not affected.
+- Certificates that a user or a company installed on the phone [have to be named](https://nodejs-mobile-reborn.github.io/docs/guides/certificates-and-local-networks.md).
+
+## App size
+
+Node.js takes up 57 to 62 MB on the device. The download from the store grows by about 23 MB, because it is compressed.
